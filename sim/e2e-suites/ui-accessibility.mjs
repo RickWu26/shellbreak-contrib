@@ -7,6 +7,11 @@ drainStoryModals();
   check('开局：科技 tab 灰着，点了也翻不过去',
     SB.ui.render.techTabOpen() === false &&
     (SB.game.setTab('tech'), SB.game.getTab() !== 'tech'), 'tab=' + SB.game.getTab());
+  /* ⚠️ 2026-11-29：render.js 上线「隐藏页签不重绘」（hidden 就 continue）后，未开门的
+   * 科技页永远不会被重建 ⇒ 下面这条读到的是上一趟的旧 DOM。门禁由**上一条断言**单独钉着，
+   * 这里不放松它，只把 pane-tech 的 hidden 摘掉再画一次：验的是「面板本身画得对不对」。 */
+  const techPane = doc.getElementById('pane-tech');
+  if (techPane && techPane.classList) { techPane.classList.remove('hidden'); SB.ui.render.renderPanes(); }
   check('开局：科技面板渲染「未翻开」空态而不是空白',
     g('pane-tech').indexOf('未翻开') !== -1, g('pane-tech').slice(0, 50).replace(/\n/g, ' '));
 

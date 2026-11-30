@@ -22,7 +22,7 @@
      *   对外文案 / TapTap 版本描述 / README 三处必须同口径。
      * ⚠️ 更新日志系统 2026-10-25 曾被整体删除（CFG.CHANGELOG、自动弹窗、页脚按钮与面板、
      *   meta.seenVersion）；2026-10-27 用户要求恢复，四处一并重建。 */
-    VERSION: 'Ver1.4.2',
+    VERSION: 'Ver1.4.4',
     /* ⚠️ 2026-10-28：Ver1.0.4-test 那三个 TEST_* 开关（静默启动 / 触摸水波纹 / 按下即关）
      *   已按用户拍板**整段摘除**，不再以「置 false」形式留在配置里 —— 留在表里就还有被
      *   误开的风险，也会让 `_repack.py` 的版本名一致性断言失去意义。
@@ -33,6 +33,65 @@
      *   玩家点开面板后才写回 seenVersion 熄灯。
      * 老存档 meta 里没有 seenVersion ⇒ 恢复后第一次进入会亮红点，符合预期。 */
     CHANGELOG: [
+      /* Ver1.4.4（2026-11-30）本段对外 5 条，逐条对应：
+       * ① 飞升挑战可以主动结束（此前账本 meta.activeAscensionChallenge 跨周目续接，
+       *    连「重开本周目」都会把同一个挑战装回来，只剩「打完」一条路）
+       *    → changelog.fix.challenge_abandon；
+       * ② 修复系统解锁叙事弹窗被压扁、按钮点到屏幕外（手机端高度上限只按 100dvh 算，
+       *    小游戏容器里 dvh 报出远小于屏幕的值时卡片被压到 234px，只看得到上半截）
+       *    → changelog.fix.story_modal_squash；
+       * ③ 修复传承卡 / 政策卡描述里把加法系数当倍率换算，印出「+-90% / +-50% / +-20%」
+       *    → changelog.fix.policy_desc_sign；
+       * ④ 轮回商店顶部余额条加轮回点 ⇄ 星屑快捷兑换，不必再翻到星屑商店底部
+       *    → changelog.ui.meta_quick_exchange；
+       * ⑤ 修复《时间钳形攻势》等挑战档位说明印「本轮全产出 -NaN%」：档位专属字段被
+       *    通用产出削减模板当数字读，补专属文案 + 兜底有限值守卫
+       *    → changelog.fix.challenge_tier_nan。
+       * ⚠️ 本段 5 条；全数组 key 计数 183+5=188（_repack.py 断言同步）。 */
+      { v: 'Ver1.4.4', date: '2026-11-30', items: [
+        'changelog.fix.challenge_abandon',
+        'changelog.fix.story_modal_squash',
+        'changelog.fix.policy_desc_sign',
+        'changelog.ui.meta_quick_exchange',
+        'changelog.fix.challenge_tier_nan'
+      ] },
+      /* Ver1.4.3（2026-11-29）本段对外 7 条，逐条对应：
+       * ① 手机端工坊配方卡上下跳动修复（追踪按钮从按钮组第二行移到配方名右侧）
+       *    → changelog.fix.craft_track_jump；
+       * ② 星屑商店补顶部吸附余额条（与轮回商店同款，含已点亮节点/累计阶数）
+       *    → changelog.ui.stardust_sticky_balance；
+       * ③ 离线补算可中断续算（断点随存档落盘，切后台/被回收后接着算）
+       *    → changelog.fix.offline_catchup_resume；
+       * ④ 飞升挑战入口的解锁说明（从未掀过幕的存档锁定并写明原因）
+       *    → changelog.fix.ascension_lock_hint；
+       * ⑤ 飞升挑战开局与真正掀幕同口径发奖（枯荣起始轮回点/星屑 + 空洞档位星屑）
+       *    → changelog.fix.ascension_start_rewards；
+       * ⑥ 《美好旧日》政体被动卡跨飞升保留
+       *    → changelog.fix.gov_passive_keep；
+       * ⑦ 流畅度：星图页离屏暂停、背景帧逐帧预载、隐藏页签不重绘、音频按需取数据
+       *    → changelog.opt.frame_loading。
+       * ⑧ 飞升「硅基承续 · 鳞/眼/手 LV3」星屑加成口径修复（工坊区全部建筑合计等级，
+       *    不再是单座工坊等级）→ changelog.fix.veil_workshop_stardust。
+       * ⚠️ 2026-11-29 用户拍板**不写**的三条（key 已建，按 i18n 规范不删退役 key，
+       *    只从本段 items 摘掉；将来要写回只需加回 items）：
+       *    英文/繁中残留中文修正 → changelog.fix.i18n_leftover_chinese；
+       *    势力地图领域名改书法标签 → changelog.ui.void_map_labels；
+       *    异步存储宿主存档导入反馈 → changelog.fix.save_import_async。
+       * ⚠️ 同批实装但也没写进对外日志：轮回确认时提示「失能逆时屋本次不保留」
+       *    （game.reset.chrono.disabled_warning 已有，未建 changelog key）。
+       * ⚠️ 本段 8 条（⑧ 为 11-29 用户反馈后追加）；全数组 key 计数 175+8=183
+       *    （_repack.py 断言同步）。 */
+      { v: 'Ver1.4.3', date: '2026-11-29', items: [
+        'changelog.fix.craft_track_jump',
+        'changelog.ui.stardust_sticky_balance',
+        'changelog.fix.offline_catchup_resume',
+        'changelog.fix.ascension_lock_hint',
+        'changelog.fix.ascension_start_rewards',
+        'changelog.fix.gov_passive_keep',
+        'changelog.opt.frame_loading',
+        // —— 2026-11-29 追加：玩家反馈飞升工坊区星屑加成不生效 ——
+        'changelog.fix.veil_workshop_stardust'
+      ] },
       /* Ver1.4.2（2026-11-25）本段对外 7 条，逐条对应：
        * ① 轮回商店补齐星屑商店同款节点详情气泡（点开看效果/成本/前置，购买移入气泡）
        *    → changelog.fix.tide_perk_detail；

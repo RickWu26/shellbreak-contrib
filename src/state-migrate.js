@@ -15,6 +15,53 @@
     var out = {}, k;
     for (k in base) out[k] = base[k];
     for (k in raw) if (k in base) out[k] = raw[k];
+    /* 离线补算断点与资源/人口状态在同一存档快照中；只接受结构完整的 v1 队列。
+     * 坏断点清空队列但保留游戏进度，不能让一条损坏的可选字段挡住整份存档。 */
+    out.offlineCatchup = null;
+    var rawCatchup = raw.offlineCatchup;
+    if (rawCatchup && typeof rawCatchup === 'object' && !Array.isArray(rawCatchup)
+        && rawCatchup.version === 1 && rawCatchup.before && typeof rawCatchup.before === 'object'
+        && !Array.isArray(rawCatchup.before)) {
+      var queueNums = ['left', 'total', 'secs', 'cap', 'uncountedSecs', 'bPop', 'bShell', 'bFam', 'bFrost', 'tp'];
+      var queueValid = true, qn, qv;
+      for (qn = 0; qn < queueNums.length; qn++) {
+        qv = rawCatchup[queueNums[qn]];
+        if (typeof qv !== 'number' || !isFinite(qv)) { queueValid = false; break; }
+      }
+      if (queueValid && rawCatchup.left > 0 && rawCatchup.cap >= rawCatchup.left
+          && rawCatchup.total >= rawCatchup.left && rawCatchup.secs >= rawCatchup.left
+          && rawCatchup.uncountedSecs >= 0 && rawCatchup.bPop >= 0 && rawCatchup.bShell >= 0
+          && rawCatchup.bFam >= 0 && rawCatchup.bFrost >= 0 && rawCatchup.tp >= 0 && rawCatchup.tp < 8
+          && typeof rawCatchup.adActive === 'boolean' && typeof rawCatchup.silent === 'boolean'
+          && typeof rawCatchup.bBroke === 'boolean' && typeof rawCatchup.brokeDuring === 'boolean') {
+        var queueBefore = {}, queueResKey;
+        for (queueResKey in base.res) {
+          qv = rawCatchup.before[queueResKey];
+          /* 新版本若新增资源，旧断点以该资源的默认值补齐，不丢掉整条待算队列。 */
+          if (qv === undefined) qv = base.res[queueResKey];
+          if (typeof qv !== 'number' || !isFinite(qv)) { queueValid = false; break; }
+          queueBefore[queueResKey] = qv;
+        }
+        if (queueValid) out.offlineCatchup = {
+          version: 1,
+          left: rawCatchup.left,
+          total: rawCatchup.total,
+          secs: rawCatchup.secs,
+          cap: rawCatchup.cap,
+          uncountedSecs: rawCatchup.uncountedSecs,
+          before: queueBefore,
+          bPop: rawCatchup.bPop,
+          bShell: rawCatchup.bShell,
+          bFam: rawCatchup.bFam,
+          bFrost: rawCatchup.bFrost,
+          bBroke: rawCatchup.bBroke,
+          brokeDuring: rawCatchup.brokeDuring,
+          adActive: rawCatchup.adActive,
+          silent: rawCatchup.silent,
+          tp: rawCatchup.tp
+        };
+      }
+    }
     if (raw.challenge && typeof raw.challenge === 'object' && SB.challenges && SB.challenges.byId(raw.challenge.id)) {
       var challengeDef = SB.challenges.byId(raw.challenge.id);
       out.challenge = { id: raw.challenge.id,

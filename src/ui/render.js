@@ -1457,6 +1457,32 @@
     return isFinite(n) ? '×' + n : tr('ui.stardust.exchange.batch.step_all', null, '全部');
   }
 
+  /* 轮回点商店顶栏的快捷兑换（2026-11-30 玩家反馈「缺轮回点要切星屑商店翻到页底」）。
+   * ⚠️ 只做入口复用，不新增第二条经济规则：汇率 / 双向钳制 / 批量档位全部读
+   *    paneStarDome 同一批 prestige 函数与 exchangeStep()；按钮沿用 data-star-exchange，
+   *    input.js 的兑换分支零改动。两处按钮文案直接写「这一下能换多少」（按当前档位×汇率），
+   *    ×100 / 全部档不会误读成只换 1 笔。 */
+  function exchangeQuickMarkup(m) {
+    if (!m) return '';
+    var rate = SB.prestige.exchangeRate();
+    var step = exchangeStep();
+    var nT2S = Math.min(step, SB.prestige.exchangeMaxCount(m, 'tide-to-stardust'));
+    var nS2T = Math.min(step, SB.prestige.exchangeMaxCount(m, 'stardust-to-tide'));
+    var t2sParams = { prestigePointsPerExchange: nT2S * rate.tide, stardustPerExchange: nT2S * rate.sd };
+    var s2tParams = { prestigePointsPerExchange: nS2T * rate.tide, stardustPerExchange: nS2T * rate.sd };
+    var stepTip = htmlText(tr('ui.stardust.exchange.batch.step_tooltip', null, '点击切换批量档位：×1 → ×10 → ×100 → 全部'));
+    var insufficient = htmlText(tr('ui.stardust.exchange.batch.insufficient', null, '余额不足，无法兑换'));
+    return '<div class="meta-quick-exchange">' +
+      '<span class="meta-quick-exchange-title">' + htmlText(tr('ui.render.star_perk_name.stardust_exchange', null, '星屑炼金')) + '</span>' +
+      '<button type="button" class="btn exchange-step" data-exchange-step="1" title="' + stepTip + '">' + htmlText(exchangeStepLabel()) + '</button>' +
+      '<i class="hover-info-btn" title="' + stepTip + '">ⓘ</i>' +
+      '<button type="button" class="btn buy meta-buy" data-star-exchange="tide-to-stardust"' + (nT2S < 1 ? ' disabled title="' + insufficient + '"' : '') + '>' +
+        htmlText(tr('ui.stardust.exchange.prestige_to_stardust', t2sParams, '{prestigePointsPerExchange} 轮回点 → {stardustPerExchange} 星屑')) + '</button>' +
+      '<button type="button" class="btn buy meta-buy" data-star-exchange="stardust-to-tide"' + (nS2T < 1 ? ' disabled title="' + insufficient + '"' : '') + '>' +
+        htmlText(tr('ui.stardust.exchange.stardust_to_prestige', s2tParams, '{stardustPerExchange} 星屑 → {prestigePointsPerExchange} 轮回点')) + '</button>' +
+      '</div>';
+  }
+
   function paneStarDome() {
     var s = res(); if (!s) return '';
     var m = meta();
@@ -1510,7 +1536,19 @@
     }, '星空进度 {starProgress}% · 计入设施：{facilityList}');
     var settlementFormula = tr('ui.stardust.settlement.formula', { facilityWeight: '0.1', dysonWeight: '50%' },
       '预计星屑 = floor(设施等级 × {facilityWeight} × (1 + 星空进度) × (1 + 戴森进度 × {dysonWeight}) × 已解锁加成)。戴森进度取太阳帆与戴森节点两者中的较低值；星间遗迹、先民遗产和「继承繁星之人」也会计入。');
+    /* 顶部吸附余额条（2026-11-28 玩家反馈：「星屑商店看不到星屑点，希望能像轮回商店那样在顶部看到」）：
+     * 轮回商店 2026-11-20 已补 .meta-tide-bar，星屑商店当初漏了 —— 这里 9 棵树、单页比轮回商店还长，
+     * 余额只在页首出现一次，往下翻十几屏都看不见，买东西全靠猜。
+     * ⚠️ 与下面 .meta-overview 的余额**同源**（都读 m.stardust）；节点统计与本函数下方的进度块
+     *    同口径（SB.STAR_PERKS × prestige.starPerkState），不另写算式 ⇒ 面板===数据。
+     * ⚠️ 几何与粘附行为全部复用 .meta-tide-bar，只加 is-stardust 换配色（见 css/50-module-polish.css）；
+     *    不要在这里另起一套布局，否则两个商店的条会慢慢走形。 */
     var h = '<div class="cardbody">' +
+      '<div class="meta-tide-bar is-stardust"><span><img class="meta-tide-bar-icon" src="assets/resource-icons/stardust.png?v=2" alt="" aria-hidden="true">' +
+      htmlText(tr('ui.render.pane_star_dome.stardust_balance', null, '星屑余额')) + '</span><b>' + sd + '</b>' +
+      '<small>' + htmlText(tr('ui.stardust.balance.sticky_note', {
+        nodeCount: litStarNodes, totalNodeCount: totalStarNodes, totalLevels: starLevels
+      }, '已点亮 {nodeCount}/{totalNodeCount} 节点 · 累计 {totalLevels} 阶')) + '</small></div>' +
       '<div class="meta-overview"><div class="meta-balance"><span class="meta-balance-label"><img class="special-resource-icon" src="assets/resource-icons/stardust.png?v=2" alt="" aria-hidden="true" width="20" height="20">' + htmlText(tr('ui.render.pane_star_dome.stardust_balance', null, '星屑余额')) + '</span><strong>' + sd + '</strong><small>' + htmlText(tr('ui.render.pane_star_dome.earned_from_settlements', null, '累计结算获得')) + ' ' + ((m && m.stardustEarned) || 0) + '</small></div>' +
       '<div class="meta-stats"><div><span>' + htmlText(tr('ui.render.pane_star_dome.estimated_next_settlement', null, '下次结算预计')) + '</span><b>' + nextGain + ' ' + htmlText(tr('content.stardust.name', null, '星屑')) + '</b></div><div><span>' + htmlText(tr('ui.render.pane_star_dome.space_and_alien_facilities', null, '太空与异星设施')) + '</span><b>' + facilityLvls + ' ' + htmlText(tr('ui.render.pane_star_dome.ranks', null, '阶')) + '</b></div><div><span>' + htmlText(tr('ui.render.pane_star_dome.dyson_sphere_progress', null, '戴森球进度')) + '</span><b>' + Math.floor(dysonPct * 100) + '%</b></div></div></div>' +
       '<details class="star-yield-details"><summary>' + htmlText(tr('ui.render.pane_star_dome.stardust_settlement_details', null, '星屑结算档案')) + ' <span>' + htmlText(facilitySummary) + '</span></summary><p>' + htmlText(settlementFormula) + '</p></details>' +
@@ -1935,6 +1973,8 @@
     for (var k in PANES) {
       var node = el('pane-' + k);
       if (!node) continue;
+      /* 隐藏页签保留最后一次 DOM；切入该页时 setTab 会触发完整重绘。 */
+      if (node.classList && node.classList.contains && node.classList.contains('hidden')) continue;
       /* 只有信仰页背着**静态标题 + 持久命名框（#religionBox）**，所以它的可重写正文另放在
        * #pane-faith-body —— 直接写 pane-faith 会把命名框冲掉，玩家每敲一个字就丢焦点。
        * 其余页没有 body 容器，正文与标题条一起写进卡片本身。
@@ -1949,6 +1989,12 @@
         /* 已破壳：每周期向星图 iframe 推送最新航天器与星空探索数据（frame 收到后动态绘制）。
          * 即使 innerHTML 未变也照推——iframe 是独立文档，父页面靠 postMessage 注入状态。 */
         var _smS = SB.game && SB.game.run ? SB.game.run() : null;
+        if (SB.ui.renderParts.setStarMapActive) {
+          var _smIdle = !!(document.documentElement && document.documentElement.classList
+            && document.documentElement.classList.contains('ui-idle'));
+          SB.ui.renderParts.setStarMapActive(!!(SB.game && SB.game.getTab && SB.game.getTab() === 'star-map'
+            && !document.hidden && !_smIdle));
+        }
         if (_smS && (_smS.shellOpened || _smS.breakSettled) && _smS.shell <= 0) {
           var _ifr = node.querySelector('iframe');
           if (_ifr && _ifr.contentWindow) {
@@ -3821,6 +3867,7 @@
     armCard: armCard, disarmCard: disarmCard, armedCard: getArmedCard,
     cycleJobStep: cycleJobStep, jobStep: getJobStep, paintGrow: paintGrow,
     cycleExchangeStep: cycleExchangeStep, exchangeStep: exchangeStep, exchangeStepLabel: exchangeStepLabel,
+    exchangeQuickMarkup: exchangeQuickMarkup,
     setWorkshopView: SB.ui.renderParts.setWorkshopView,
     /* 挑战页二级分区（轮回挑战 / 飞升挑战）的视图切换，与 setWorkshopView 同一手法：
      * 状态存在 render-pane-challenges.js 的模块变量里，跨 2 秒重绘保留。 */

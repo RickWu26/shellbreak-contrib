@@ -320,6 +320,56 @@ export function run({ SB, check }) {
       SB.ui.veilHub.back && SB.ui.veilHub.back();
       check('返回后回到大厅', (SB.ui.veilHub.markup() || '').indexOf('vh-cards') >= 0, '');
     }
+
+    /* ---------------- ⑦.6 星屑工坊区加成口径（2026-11-29 用户反馈回归锁） ----------------
+     * 文案/规格都写「工坊区每级建筑 +1%（鳞/眼/手 LV3 三处叠加 = +3%/级）」，
+     * 旧实现却只读 id='workshop' 这一座建筑 ⇒ 低阶存档还会被最外层 Math.floor 整颗吞掉。
+     * 这里钉死三件事：分区合计、三处叠加、真实结算跟着涨。 */
+    const veilSnap = JSON.parse(JSON.stringify(M.veil));
+    try {
+      M.veil = M.veil || {};
+      M.veil.paths = M.veil.paths || {};
+      M.veil.paths.organ = M.veil.paths.organ || {};
+      M.veil.paths.organ.scale = 3;
+      M.veil.paths.organ.eye = 3;
+      M.veil.paths.organ.hand = 3;
+
+      const sW = SB.state.freshRun(false);
+      const zoneIds = (SB.BUILDINGS || []).filter(b => b.zone === 'workshop').map(b => b.id);
+      check('工坊区含多座建筑（星屑加成按分区合计，不是只按工坊一座）',
+        zoneIds.length >= 5 && zoneIds.indexOf('workshop') >= 0 && zoneIds.indexOf('hotforge') >= 0,
+        'zone=' + zoneIds.join(','));
+      sW.lvl.workshop = 2;
+      sW.lvl.hotforge = 3;
+      const expectLevels = zoneIds.reduce((a, id) => a + (sW.lvl[id] || 0), 0);
+      const wLevels = SB.prestige.workshopZoneLevels(sW);
+      const wPct = SB.veilFx.starPerBldgPct();
+      const wMul = SB.veilFx.breakStardustMul(wLevels);
+      check('工坊区合计等级 = 所有 zone==workshop 建筑等级之和（与 tech.zoneLvl 同源）',
+        wLevels === expectLevels && wLevels >= 5,
+        'levels=' + wLevels + ' expect=' + expectLevels);
+      check('鳞/眼/手均 LV3 ⇒ 每级 +3%，乘区 = 1 + 3% × 工坊区合计等级',
+        wPct === 3 && near(wMul, 1 + 0.03 * wLevels),
+        'pct=' + wPct + ' mul=' + wMul + ' levels=' + wLevels);
+      check('修复锁：乘区不再只按单座工坊等级算（旧口径会静默缩水 2 倍以上）',
+        !near(wMul, 1 + 0.03 * (sW.lvl.workshop || 0)),
+        'mul=' + wMul + ' 旧口径=' + (1 + 0.03 * (sW.lvl.workshop || 0)));
+
+      /* 真调结算：同一座局，只切器官等级，星屑必须跟着涨。 */
+      const sGain = SB.state.freshRun(false);
+      const facIds = (SB.BUILDINGS || []).filter(b => b.stardustFacility).map(b => b.id);
+      if (facIds.length) sGain.lvl[facIds[0]] = 100;   // 抬高设施阶数，避开 floor 吞掉差异
+      sGain.lvl.workshop = 2;
+      sGain.lvl.hotforge = 3;
+      M.veil.paths.organ.scale = 0; M.veil.paths.organ.eye = 0; M.veil.paths.organ.hand = 0;
+      const gainNo = SB.prestige.stardustGain(sGain);
+      M.veil.paths.organ.scale = 3; M.veil.paths.organ.eye = 3; M.veil.paths.organ.hand = 3;
+      const gainYes = SB.prestige.stardustGain(sGain);
+      check('结算实收随工坊区加成上升',
+        gainYes > gainNo, 'no=' + gainNo + ' yes=' + gainYes + ' levels=' + wLevels);
+    } finally {
+      M.veil = veilSnap;
+    }
   } finally {
     restore();
     /* 掀幕把本局换成了 ERA1 新局；还原账本后再开一局，别让后续/收尾读到半截状态。 */

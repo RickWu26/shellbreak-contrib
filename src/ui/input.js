@@ -1028,6 +1028,12 @@
       }
       return;
     }
+    if (d.challengeAbandon) {
+      /* 主动结束进行中的飞升挑战（2026-11-29）：prepareAbandon 负责二次确认，
+       * 裸点不会直接清账。abandon 内部清 meta 账本 + 本局挑战态，留在本局继续玩。 */
+      if (SB.challenges && SB.challenges.prepareAbandon(d.challengeAbandon)) return;
+      return;
+    }
     if (d.challengeStart) {
       if (SB.challenges && SB.challenges.prepareStart(d.challengeStart)) return;
       return;

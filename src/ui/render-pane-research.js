@@ -2,13 +2,23 @@
 (function (root) {
   'use strict';
   var SB = root.SB || (root.SB = {});
-  function englishLocaleEnabled() {
-    return SB.i18n && SB.i18n.isEnabled && SB.i18n.isEnabled() &&
-      SB.i18n.getLocale && SB.i18n.getLocale() === 'en-US';
+  function localizedRuntimeEnabled() {
+    return !!(SB.i18n && SB.i18n.isEnabled && SB.i18n.isEnabled() &&
+      typeof SB.i18n.getLocale === 'function');
+  }
+  /* 英文界面判定：语义与 HEAD 里本文件原有的 englishLocaleEnabled() 完全一致
+   * （isEnabled + getLocale()==='en-US'），只是改用与其它渲染文件相同的短名。
+   * ⚠️ 2026-11-29：顶部那轮重构把 englishLocaleEnabled() 改名成 localizedRuntimeEnabled()，
+   *    但下方 4 处调用点漏改 ⇒ paneCivicGov → recipeText 一渲染市政页就抛 ReferenceError，
+   *    主循环直接断。不是「仅 e2e 假 DOM」的问题，真实浏览器同样会崩。
+   * ⚠️ 别把这 4 处改成 localizedRuntimeEnabled()：那个只判「i18n 可用」，
+   *    任何语言都为真，中文界面会错走英文分支（输出 "1 production slot"）。 */
+  function englishLocale() {
+    return !!(SB.i18n && SB.i18n.isEnabled && SB.i18n.isEnabled() &&
+      SB.i18n.getLocale && SB.i18n.getLocale() === 'en-US');
   }
   function tr(key, params, fallback) {
-    var english = root.ShellbreakLocales && root.ShellbreakLocales['en-US'];
-    var value = englishLocaleEnabled() && english && typeof english[key] === 'string' && SB.i18n.t
+    var value = localizedRuntimeEnabled() && SB.i18n.t
       ? SB.i18n.t(key, params) : '';
     return value || fallback || '';
   }
@@ -171,11 +181,20 @@
     if (typeof policy.sciOutMul === 'number' && policy.sciOutMul < 1) p.researchPointProductionReductionPercent = Math.round((1 - policy.sciOutMul) * 100);
     if (typeof policy.hydroSupplyMul === 'number') p.hydrothermalSupplyBonusPercent = Math.round((policy.hydroSupplyMul - 1) * 100);
     if (typeof policy.shellSpeedPerIdle === 'number') p.hatchSpeedBonusPerIdleMerfolkPercent = Math.round(policy.shellSpeedPerIdle * 100);
+    if (typeof policy.starPerPop === 'number') p.explorationRateBonusPerMerfolkPercent = Math.round(policy.starPerPop * 100);
+    if (typeof policy.barracksBonusMul === 'number') p.barracksBonusPercent = Math.round(policy.barracksBonusMul * 100);
     if (typeof policy.civicPerPop === 'number') p.civicPointsPerMerfolkPerSecond = policy.civicPerPop;
     if (typeof policy.luxConsumeMul === 'number') {
-      p.luxuryGoodsConsumptionIncreasePercent = Math.round((policy.luxConsumeMul - 1) * 100);
+      /* ⚠️ 同一个字段两代语义（2026-11-30 传承卡「+-50%」玩家反馈）：
+       * 老卡存倍率（2 = ×2 = +100%、1.3 = +30%）⇒ 仍按 (x−1) 换算；
+       * ERA7/8 新卡存「加算增量」（0.5 = +50%、0.8 = +80%、−0.6 = −60%），
+       * economy.luxDemandMul 一律按 1+Σ 读 ⇒ 文案必须按 x 本身换算，
+       * 否则字面「+」会拼上负参数，印成「+-50% / +-20%」。 */
+      var luxAdditive = policy.id === 'card_massmedia' || policy.id === 'card_social_network' || policy.id === 'card_vr';
+      var luxDelta = luxAdditive ? policy.luxConsumeMul : policy.luxConsumeMul - 1;
+      p.luxuryGoodsConsumptionIncreasePercent = Math.round(luxDelta * 100);
       p.luxuryGoodsConsumptionIncreasePerCardPercent = p.luxuryGoodsConsumptionIncreasePercent;
-      p.luxuryGoodsConsumptionReductionPercent = Math.round((1 - policy.luxConsumeMul) * 100);
+      p.luxuryGoodsConsumptionReductionPercent = Math.round(-luxDelta * 100);
     }
     if (typeof policy.happyOffset === 'number') p.happinessPenalty = Math.abs(policy.happyOffset);
     if (typeof policy.jobOutMul === 'number') p.jobOutputBonusPercent = Math.round((policy.jobOutMul - 1) * 100);
@@ -189,9 +208,12 @@
     if (typeof policy.spaceBuildSave === 'number') p.spaceBuildingConstructionCostReductionPercent = Math.round(policy.spaceBuildSave * 100);
     if (typeof policy.canalMul === 'number') p.royalCanalEffectBonusPercent = Math.round((policy.canalMul - 1) * 100);
     if (typeof policy.wonderLuxSave === 'number') p.luxuryGoodsConsumptionReductionPerWonderPercent = Math.round(policy.wonderLuxSave * 100);
-    if (typeof policy.faithSatMul === 'number') p.faithOutputBonusPerSatellitePercent = Math.round((policy.faithSatMul - 1) * 100);
-    if (typeof policy.coreSpaceFaithMul === 'number') p.faithOutputBonusPerZoneBuildingLevelPercent = Math.round((policy.coreSpaceFaithMul - 1) * 100);
-    if (typeof policy.craftRatioPerPop === 'number') p.workshopCraftingEfficiencyPenaltyPerPersonPercent = Math.round(policy.craftRatioPerPop * 100);
+    /* 这两张的字段是「每级 +x%」的加法系数（civics.dynFaithCardMul 用 1 + x×等级），
+     * 不是可减 1 的倍率；旧写法把 +10% 算成 -90%，文案字面再加「+」⇒「+-90%」。 */
+    if (typeof policy.faithSatMul === 'number') p.faithOutputBonusPerSatellitePercent = Math.round(policy.faithSatMul * 100);
+    if (typeof policy.coreSpaceFaithMul === 'number') p.faithOutputBonusPerZoneBuildingLevelPercent = Math.round(policy.coreSpaceFaithMul * 100);
+    /* 字段本身已是「每人口百分之几」（1 = 1%/人，civics 再 ×0.01），别再 ×100。 */
+    if (typeof policy.craftRatioPerPop === 'number') p.workshopCraftingEfficiencyPenaltyPerPersonPercent = policy.craftRatioPerPop;
     if (typeof policy.craftMul === 'number') p.workshopCraftingEfficiencyMultiplier = policy.craftMul;
     if (typeof policy.starPerPop === 'number') p.explorationRateBonusPercent = Math.round(policy.starPerPop * 100);
     if (typeof policy.planetOutMul === 'number') p.alienBuildingOutputBonusPercent = Math.round((policy.planetOutMul - 1) * 100);
@@ -1156,14 +1178,14 @@
     var n = 0, k, out = [];
     for (k in (g.slots || {})) {
       if (!(g.slots[k] > 0)) continue;
-      out.push(englishLocaleEnabled()
+      out.push(englishLocale()
         ? g.slots[k] + ' ' + slotTypeLabel(k) + ' ' + (g.slots[k] === 1 ? 'slot' : 'slots')
         : g.slots[k] + ' ' + SB.civic.slotTypeName(k));
       n += g.slots[k];
     }
-    if (hasAnarchyBonusSlot()) { out.push(englishLocaleEnabled() ? '1 Universal slot' : '1 万能槽（安那其主义奖励）'); n++; }
+    if (hasAnarchyBonusSlot()) { out.push(englishLocale() ? '1 Universal slot' : '1 万能槽（安那其主义奖励）'); n++; }
     if (!n) return tr('civic.policy.slots.none', null, '不提供政策卡槽');
-    return out.join(englishLocaleEnabled() ? ' + ' : ' ＋ ');
+    return out.join(englishLocale() ? ' + ' : ' ＋ ');
   }
   function hasAnarchyBonusSlot() {
     var m = SB.game && SB.game.meta ? SB.game.meta() : null;
@@ -1189,7 +1211,7 @@
     var C = SB.civic, list = C.slotList(s), i;
     var armedCard = SB.ui.render.armedCard();
     var emptyCount = emptyCivicSlotCount(s, C, list);
-    var emptySlotText = englishLocaleEnabled()
+    var emptySlotText = englishLocale()
       ? tr('civic.policy.slot.empty', null, '空槽') + ': ' + emptyCount
       : '空槽 ' + emptyCount;
     var h = '<div class="secttl civic-policy-heading">' + tr('civic.policy.slots.heading', null, '政策卡槽') + ' <span class="tag">' + list.length + '</span>' +
@@ -1740,6 +1762,8 @@
     }
     for (var i = 0; i < els.length; i++) {
       var el = els[i], key, v;
+      var pane = el.closest ? el.closest('#pane-tech, #pane-civic') : null;
+      if (pane && pane.classList && pane.classList.contains('hidden')) continue;
       key = el.getAttribute('data-live-cond');
       if (key) {
         v = condOf(key);
@@ -1788,6 +1812,7 @@
     /* 活数值原地回填（render.js 每次 renderPanes 结束调一次）。 */
     paintLive: paintLive,
     policyName: policyName, policyDesc: policyDesc, policyFlavor: policyFlavor,
+    policyDescriptionParams: policyParams,
     /* 2026-11-01：科技 / 市政页顶部的自动研究拨动开关。回归直接调它断言
      * 「已买=可拨、未买=锁态」，不必先把科技面板的门打开（paneTech 在未开门时
      * 整页换成 paneTechLocked，开关根本不出现 —— 那会测成「没开门 ⇒ 没开关」）。 */

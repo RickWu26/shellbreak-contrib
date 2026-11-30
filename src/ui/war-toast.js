@@ -25,8 +25,8 @@
   var TTL_BREACH = 6000;
   var OFFLINE_DELAY = 500;   /* 离线结算报表 modal 先渲染，再弹，避免盖住报表顶部 */
 
-  var active = [];           /* 自维护的活跃 toast，见上方环境纪律 */
-  var lastResult = null;     /* { text, variant } 供 render-pane-war.js 常驻行读 */
+  var active = [];           /* { el, kind, payload, titleNode, bodyNode, lineNodes } */
+  var lastResult = null;     /* 最近一次结构化结果；getter 按当前语言重新格式化 */
   var pendingOffline = [];   /* 离线入侵报告：延迟弹但立即写常驻行 */
 
   function tr(key, params, fallback) {
@@ -58,6 +58,10 @@
     return spec && spec.outcomes && spec.outcomes[result.outcome] ? spec.outcomes[result.outcome] : null;
   }
   function line(text, cls) { return { text: text, cls: cls || '' }; }
+  function modelFor(record) {
+    return record.kind === 'action' ? actionModel(record.payload)
+      : record.kind === 'invasion' ? invasionModel(record.payload, !!record.offline) : null;
+  }
 
   /* ── 主动行动：把 executeAction 的结构化结果翻成 toast 行 ─────────────────── */
   function actionModel(result) {
@@ -143,7 +147,28 @@
   }
 
   /* ── DOM 渲染（无 DOM 环境整体 no-op）──────────────────────────────────── */
-  function render(model) {
+  function renderLines(record, model) {
+    var doc = root.document;
+    for (var i = 0; i < model.lines.length; i++) {
+      var row = record.lineNodes[i];
+      if (!row) {
+        row = doc.createElement('div');
+        record.bodyNode.appendChild(row);
+        record.lineNodes.push(row);
+      }
+      row.className = 'war-toast-line ' + model.lines[i].cls;
+      row.textContent = model.lines[i].text;
+    }
+  }
+  function refreshRecord(record, model) {
+    if (!record.titleNode || !record.bodyNode) return;
+    record.titleNode.textContent = model.title;
+    if (record.closeNode && record.closeNode.setAttribute)
+      record.closeNode.setAttribute('aria-label', tr('ui.action.close', null, '关闭'));
+    renderLines(record, model);
+    record.model = model;
+  }
+  function render(model, record) {
     var doc = root.document;
     if (!doc || !doc.createElement || !doc.getElementById) return;
     var stack = doc.getElementById(STACK_ID);
@@ -165,36 +190,37 @@
     hd.appendChild(ico); hd.appendChild(title); hd.appendChild(close);
 
     var body = doc.createElement('div'); body.className = 'war-toast-body';
-    for (var i = 0; i < model.lines.length; i++) {
-      var row = doc.createElement('div');
-      row.className = 'war-toast-line ' + model.lines[i].cls;
-      row.textContent = model.lines[i].text;
-      body.appendChild(row);
-    }
     /* 进度条纯 CSS 动画，JS 只设 duration —— 不依赖 requestAnimationFrame */
     var bar = doc.createElement('i');
     bar.className = 'war-toast-bar';
     if (bar.style) bar.style.animationDuration = model.ttl + 'ms';
     el.appendChild(hd); el.appendChild(body); el.appendChild(bar);
+    record.el = el;
+    record.titleNode = title;
+    record.closeNode = close;
+    record.bodyNode = body;
+    record.lineNodes = [];
+    renderLines(record, model);
     stack.appendChild(el);
-    active.push(el);
+    active.push(record);
 
     /* 用 active[] 裁堆叠；绝不读 stack.children.length（假 DOM 不缩短） */
     while (active.length > MAX_VISIBLE) {
       var oldest = active.shift();
-      if (stack.removeChild) stack.removeChild(oldest);
+      if (stack.removeChild) stack.removeChild(oldest.el);
     }
 
     var closed = false;
     function dismiss() {
       if (closed) return;
       closed = true;
-      var at = active.indexOf(el);
+      var at = active.indexOf(record);
       if (at >= 0) active.splice(at, 1);
+      record.dismissed = true;
       if (el.classList && el.classList.add) el.classList.add('is-out');
       /* vm 沙箱可能不注入 setTimeout；守卫后组件退化为「常驻不自动退」，绝不抛错。 */
       if (root.setTimeout) root.setTimeout(function () {
-        if (stack && stack.removeChild) stack.removeChild(el);
+        if (stack && stack.removeChild) stack.removeChild(record.el);
       }, 320);
     }
     if (close.addEventListener) close.addEventListener('click', dismiss);
@@ -208,36 +234,51 @@
   function showWarToast(kind, payload, opts) {
     if (!payload) return null;
     var options = opts || {};
-    var model = kind === 'action' ? actionModel(payload)
-      : kind === 'invasion' ? invasionModel(payload, !!options.offline) : null;
+    var record = { kind: kind, payload: payload, offline: !!options.offline };
+    var model = modelFor(record);
     if (!model) return null;
-    lastResult = { text: model.lastText, variant: model.variant };
+    lastResult = record;
     if (options.offline) {
-      pendingOffline.push(model);
+      pendingOffline.push(record);
       if (root.setTimeout) {
         root.setTimeout(function () {
-          var at = pendingOffline.indexOf(model);
-          if (at >= 0) pendingOffline.splice(at, 1);
-          render(model);
+          var at = pendingOffline.indexOf(record);
+          if (at < 0) return;
+          pendingOffline.splice(at, 1);
+          render(modelFor(record), record);
         }, OFFLINE_DELAY);
       }
     } else {
-      render(model);
+      render(model, record);
     }
     return model;
   }
 
-  function lastWarResult() { return lastResult; }
+  function lastWarResult() {
+    if (!lastResult) return null;
+    var model = modelFor(lastResult);
+    return model ? { text: model.lastText, variant: model.variant } : null;
+  }
+  function refreshTranslations() {
+    for (var i = 0; i < active.length; i++) {
+      var record = active[i];
+      if (!record.dismissed) refreshRecord(record, modelFor(record));
+    }
+  }
   function clearWarToasts() {
     var doc = root.document;
     var stack = doc && doc.getElementById ? doc.getElementById(STACK_ID) : null;
     for (var i = 0; i < active.length; i++) {
-      if (stack && stack.removeChild) stack.removeChild(active[i]);
+      active[i].dismissed = true;
+      if (stack && stack.removeChild) stack.removeChild(active[i].el);
     }
     active = [];
+    for (var pendingIndex = 0; pendingIndex < pendingOffline.length; pendingIndex++) pendingOffline[pendingIndex].dismissed = true;
     pendingOffline = [];
     lastResult = null;
   }
+
+  if (root.addEventListener) root.addEventListener('shellbreak:locale-changed', refreshTranslations, false);
 
   SB.ui.showWarToast = showWarToast;
   SB.ui.lastWarResult = lastWarResult;

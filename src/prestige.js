@@ -787,6 +787,17 @@
     }
     return n;
   }
+  /* 工坊区合计等级（2026-11-29 修复）：分区归属的唯一事实来源是 BUILDINGS[].zone
+   * （由 config-buildings.js 的 BUILD_ZONE_OF 派生），与 tech.js 的 zoneLvl 同一套遍历，
+   * 绝不另写一份「工坊区 = 哪几座建筑」的 id 清单——改分区时必然脱钩。 */
+  function workshopZoneLevels(s) {
+    var n = 0, buildings = SB.BUILDINGS || [];
+    for (var i = 0; i < buildings.length; i++) {
+      if (buildings[i].zone === 'workshop')
+        n += Math.max(0, (s && s.lvl && s.lvl[buildings[i].id]) || 0);
+    }
+    return n;
+  }
   function stardustGain(s) {
     var levels = stardustFacilityLevels(s);
     var starCap = SB.challenges && SB.challenges.starCap ? SB.challenges.starCap(s) : SB.CFG.STAR_CAP;
@@ -824,11 +835,12 @@
     mul *= 1 + 0.05 * returnLevels + 0.01 * resonanceLevels;
     /* 硅基承续 · 鳞/眼/手 LV3（2026-11-17）：「工坊区每级建筑 +1% 结算星屑」，三处**叠加**成
      * +3%/级（SPEC §0 #1 已拍：不是三选一、不是只算一次）。乘在整条 mul 之后，
-     * 与挑战奖励 / 祖先遗产等既有乘区各自独立。 */
-    if (SB.veilFx) {
-      var wLv = (s.lvl && s.lvl.workshop) || 0;
-      mul *= SB.veilFx.breakStardustMul(wLv);
-    }
+     * 与挑战奖励 / 祖先遗产等既有乘区各自独立。
+     * ⚠️ 2026-11-29 修复：原实现只读 id='workshop' 这一座建筑的等级，文案/规格却是
+     *    「工坊区每级建筑」（11 座建筑合计）。低阶存档 +3%/级 × 单座等级还会被最外层
+     *    Math.floor 整颗吞掉，玩家看到的就是「加成完全没生效」。改走 workshopZoneLevels。 */
+    if (SB.veilFx && SB.veilFx.breakStardustMul)
+      mul *= SB.veilFx.breakStardustMul(workshopZoneLevels(s));
     if (SB.voidFx && SB.voidFx.starYieldMul) mul *= SB.voidFx.starYieldMul();
     if (SB.faith && SB.faith.creedStarMul) mul *= SB.faith.creedStarMul(s);
     /* 宇宙空洞限制（2026-11-20）：星屑结算收益 -20/40/60%，读本局 active()。
@@ -1039,6 +1051,7 @@
     perkLocked: perkLocked,
     buyPerk: buyPerk,
     stardustFacilityLevels: stardustFacilityLevels,
+    workshopZoneLevels: workshopZoneLevels,
     stardustGain: stardustGain,
     starPerkDef: starPerkDef,
     starPerkState: starPerkState,

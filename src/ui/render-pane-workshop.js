@@ -274,7 +274,30 @@
       var costParts = [], costKey;
       for (costKey in c.in) costParts.push(SB.RESS[costKey].name + ' ' + c.in[costKey]);
       var cost = englishLocale() ? SB.economy.costTxt(c.in) : costParts.join(' + ');
-      h += '<div class="row" data-craft-res="c.res"><div class="nm">' + productIcon + '<button type="button" class="building-name" data-info-item="craft" data-info-id="' + c.id + '" aria-haspopup="dialog">' + localizedItemName('craft', c) + '</button></div>' +
+      /* 建造追踪（2026-10-29）：材料不足的配方给一个「追踪」。
+       * ⚠️ 配方是**可反复制造**的，所以 craft 类目标**不**在制造成功后自动解除
+       *    （与「建成即解除」的建筑/奇观不同）——玩家要的是「能造了就叫我」，
+       *    造完一批还想继续造，钉着更顺手。
+       * ⚠️ 未解锁的配方在上面的 `continue` 已经整行跳过了，这里 `why` 只剩「材料不足」。
+       * ⚠️ 2026-11-29 位置从 `.craftbtns` 移到 `.nm` 名字行内（手机端整卡跳动）：
+       *    `.craftbtns` 是 4 列 grid，原来这颗按钮是第 5 个元素、`grid-column:1/-1`
+       *    ⇒ 独占第二行 ⇒ 材料跨过阈值时卡片高度 ±39px（34px 按钮 + 5px 行距），
+       *    手机端滚动列表里下方所有卡片跟着上下跳。放进名字行后行高由 36px 图标
+       *    决定，按钮在/不在都不改变行高（实测 135.5px 恒定，见 11-29 探针）。
+       *    ⚠️ 与 11-25 巢穴「差额条」同构：**会随状态出现/消失的控件不能占文档流**。 */
+      var trackBtn = '';
+      if (why) {
+        /* 多目标串（`a|b`）不能全等比较，见 render-pane-village.js 同处注释（2026-11-18）。 */
+        var _cton = (SB.ui.track && SB.ui.track.isTracked) ? SB.ui.track.isTracked('craft', c.id, s)
+          : (s.track === 'craft:' + c.id);
+        trackBtn = '<button type="button" class="btn track-toggle nm-track' + (_cton ? ' on' : '') + '"' +
+          ' data-track="craft:' + c.id + '" aria-pressed="' + (_cton ? 'true' : 'false') + '"' +
+          ' title="' + (_cton
+            ? tr('ui.workshop.crafting.track.tracked_tooltip', null, '已追踪：材料够了会在屏幕角落提示')
+            : tr('ui.workshop.crafting.track.action_tooltip', null, '追踪这个配方：材料够了在屏幕角落提示你')) + '">' +
+          tr(_cton ? 'wonder.track.tracked.button' : 'village.building.track.action.button', null, _cton ? '已追踪' : '追踪') + '</button>';
+      }
+      h += '<div class="row" data-craft-res="' + escAttr(c.res) + '"><div class="nm">' + productIcon + '<button type="button" class="building-name" data-info-item="craft" data-info-id="' + c.id + '" aria-haspopup="dialog">' + localizedItemName('craft', c) + '</button>' + trackBtn + '</div>' +
         '<div class="ds">' + tr('ui.workshop.crafting.cost_label', null, '每次：') + ' ' + cost +
         ' ⇒ <b>' + SB.economy.fmtAmt(c.out * mul) + '</b>' +
         tr('ui.workshop.craft.efficiency_bonus', {
@@ -294,24 +317,6 @@
         if (st.fixed <= 0 && amt > 0) lbl += ' →' + SB.economy.fmtAmt(SB.workshop.stepOut(s, c, st));
         h += '<button class="btn' + (why ? ' buy' : '') + '" data-craft="' + c.id + '"' +
           ' data-craft-amt="' + amt + '"' + (why ? ' disabled' : '') + '>' + lbl + '</button>';
-      }
-      /* 建造追踪（2026-10-29）：材料不足的配方给一个「追踪」。
-       * ⚠️ 配方是**可反复制造**的，所以 craft 类目标**不**在制造成功后自动解除
-       *    （与「建成即解除」的建筑/奇观不同）——玩家要的是「能造了就叫我」，
-       *    造完一批还想继续造，钉着更顺手。
-       * ⚠️ 未解锁的配方在上面的 `continue` 已经整行跳过了，这里 `why` 只剩「材料不足」。
-       * ⚠️ 必须拼进 `.craftbtns` 内部（四颗数量钮那一组）：本行是两列 grid，
-       *    往外插一个节点会掉进隐式列、把卡片挤变形。 */
-      if (why) {
-        /* 多目标串（`a|b`）不能全等比较，见 render-pane-village.js 同处注释（2026-11-18）。 */
-        var _cton = (SB.ui.track && SB.ui.track.isTracked) ? SB.ui.track.isTracked('craft', c.id, s)
-          : (s.track === 'craft:' + c.id);
-        h += '<button type="button" class="btn track-toggle' + (_cton ? ' on' : '') + '"' +
-          ' data-track="craft:' + c.id + '" aria-pressed="' + (_cton ? 'true' : 'false') + '"' +
-          ' title="' + (_cton
-            ? tr('ui.workshop.crafting.track.tracked_tooltip', null, '已追踪：材料够了会在屏幕角落提示')
-            : tr('ui.workshop.crafting.track.action_tooltip', null, '追踪这个配方：材料够了在屏幕角落提示你')) + '">' +
-          tr(_cton ? 'wonder.track.tracked.button' : 'village.building.track.action.button', null, _cton ? '已追踪' : '追踪') + '</button>';
       }
       h += '</div>' + autoSlotCtl(s, c) + '</div>';
     }

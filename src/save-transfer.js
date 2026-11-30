@@ -159,6 +159,22 @@
     var buttons = document.querySelectorAll('#saveManagerPanel button[data-save-action]');
     for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
   }
+  function handleAsyncImport(result, buttonIds) {
+    if (!result || typeof result.then !== 'function') return false;
+    setBusy(true);
+    (buttonIds || []).forEach(function (id) {
+      var button = document.getElementById(id);
+      if (button) button.disabled = true;
+    });
+    Promise.resolve(result).then(function () {
+      setBusy(false);
+    }, function (error) {
+      setBusy(false);
+      openPanel();
+      setStatus(localizedFailure(error, 'save.import.failed', '导入失败：{error}'), true);
+    });
+    return true;
+  }
   /* ── 手动「立即保存」（2026-10-29 用户：「和自动保存放一起就行，只是给玩家一个我保存了的感觉」）
    * 【本质】不是新通道 —— 就是把每 5 秒的自动保存**提前触发一次**。
    *   不新增 key、不改存档格式、不动 meta ⇒ 对老存档零迁移风险，e2e 也不受影响。
@@ -544,7 +560,10 @@
       document.getElementById('saveImportCancel').onclick = openPanel;
       function restorePair(metaRaw, runRaw) {
         if (!local) { openPanel(); setStatus(tr('save.import.error.local_storage_unavailable.restore', null, '本机存储不可用，未恢复。'), true); return; }
-        try { SB.game.restoreRawSave({ meta: metaRaw, run: runRaw }); }
+        try {
+          var result = SB.game.restoreRawSave({ meta: metaRaw, run: runRaw });
+          handleAsyncImport(result, ['saveRestoreMain', 'saveRestoreBackup']);
+        }
         catch (e) { openPanel(); setStatus(localizedFailure(e, 'game.save.restore_write_failed',
           '恢复原始存档失败，现有数据已另存到本机备份：{error}'), true); }
       }
@@ -562,7 +581,10 @@
     document.getElementById('saveImportCancel').onclick = openPanel;
     document.getElementById('saveImportConfirm').onclick = function () {
       if (!local) { openPanel(); setStatus(tr('save.import.error.local_storage_unavailable.restore', null, '本机存储不可用，未导入。'), true); return; }
-      try { SB.game.installImportedSave(bundle); }
+      try {
+        var result = SB.game.installImportedSave(bundle);
+        handleAsyncImport(result, ['saveImportConfirm']);
+      }
       catch (e) { openPanel(); setStatus(localizedFailure(e, 'save.import.failed', '导入失败：{error}'), true); }
     };
   }

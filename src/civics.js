@@ -36,7 +36,10 @@
 
   function tr(key, params, fallback) {
     var value = SB.i18n && SB.i18n.t ? SB.i18n.t(key, params) : '';
-    return value || fallback || '';
+    if (value) return value;
+    return String(fallback == null ? '' : fallback).replace(/\{([A-Za-z0-9_]+)\}/g, function (match, name) {
+      return params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
+    });
   }
   function trComplete(key, params, fallback) {
     var value = tr(key, params, '');
@@ -1411,7 +1414,7 @@
         if (tier < bestTier) { bestTier = tier; best = j; }
       }
       if (best < 0) {                     // 无任何对口空槽 ⇒ 免费卸回卡池（所有权不丢）
-        dropped.push(p.name || id); continue;
+        dropped.push(policyName(p) || p.name || id); continue;
       }
       out[best] = id;
       if (best !== loose[i].from) moved++;
@@ -1419,10 +1422,18 @@
     s.cards = out;
     s.card = out[0] || null;              // 仅第 0 号槽镜像，勿读（2026-10-14 钉）
     if (emit && (moved || dropped.length)) {
-      emit(tr('civic.policy.reseat.log', {
-        movedCount: moved, droppedCount: dropped.length, droppedNames: dropped.join('、')
-      }, '政策卡已按新槽位自动归位' + (moved ? '（调整 ' + moved + ' 张）' : '') +
-        (dropped.length ? '；' + dropped.join('、') + ' 无对口槽，已免费卸回卡池' : '') + '。'));
+      var droppedNames = dropped.join(SB.i18n && SB.i18n.getLocale && SB.i18n.getLocale() === 'en-US' ? ', ' : '、');
+      if (dropped.length && moved) {
+        emit(tr('civic.policy.reseat.moved_and_dropped', {
+          movedCount: moved, droppedCount: dropped.length, droppedNames: droppedNames
+        }, '政策卡已按新槽位自动归位（调整 {movedCount} 张）；{droppedNames} 无对口槽位，已免费卸回卡池（共 {droppedCount} 张）。'));
+      } else if (dropped.length) {
+        emit(tr('civic.policy.reseat.dropped', { droppedNames: droppedNames },
+          '{droppedNames} 无对口槽位，已免费卸回卡池。'));
+      } else {
+        emit(tr('civic.policy.reseat.log', { movedCount: moved },
+          '政策卡已按新槽位自动归位（调整 {movedCount} 张）。'));
+      }
     }
     return { moved: moved, dropped: dropped };
   }

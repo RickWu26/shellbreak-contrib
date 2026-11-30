@@ -1251,6 +1251,129 @@ export function run({ SB, check, noop }) {
         api.dysonSailCap(em) === sailBefore,
         '限制倍率 ' + limitBefore + ' → ' + api.multiplier(em));
     }
+
+    /* ── 主动结束飞升挑战（2026-11-29 玩家反馈「太牢了想结束，结果得打完才行」）────
+     * 根因不是打不完锁死，而是 meta.activeAscensionChallenge 跨周目续接（game.js startRun
+     * 自动装回新局），唯一清账点是真掀幕 ⇒ 重开也甩不掉。abandon 必须清 meta 账本 +
+     * 本局挑战态，且「不发奖 / 不消耗档位 / 留在本局 / 换局不复活」。轮回挑战不开放。 */
+    {
+      const savedActiveAsc = meta.activeAscensionChallenge;
+      const savedCompleted = JSON.parse(JSON.stringify(meta.challenges.completed || {}));
+      const savedPopup = meta.challengePopupPending;
+      const savedVeil = JSON.parse(JSON.stringify(meta.veil || {}));
+      const savedRunRef = SB.game.run;
+      try {
+        meta.veil = meta.veil || {};
+        meta.veil.count = 1;   // 满足 canStart 的「已掀过幕」门槛
+        meta.challenges.completed = JSON.parse(JSON.stringify(savedCompleted));
+        meta.challengePopupPending = null;
+
+        const asc = SB.state.freshRun(false);
+        asc.challenge = { id: 'veil_abyss', tier: 0, startedAt: Date.now() };
+        asc.challengeDone = false;
+        const loop = SB.state.freshRun(false);
+        loop.challenge = { id: 'drift_terra', tier: 0 };
+        loop.challengeDone = false;
+        check('主动结束只对进行中的飞升挑战开放；轮回挑战不开放',
+          api.abandonable(asc) === true && api.abandonable(loop) === false &&
+          api.abandonable(SB.state.freshRun(false)) === false,
+          'asc=' + api.abandonable(asc) + ' loop=' + api.abandonable(loop));
+
+        meta.activeAscensionChallenge = { id: 'veil_abyss', tier: 0, startedAt: asc.challenge.startedAt };
+        const doneBefore = JSON.parse(JSON.stringify(meta.challenges.completed));
+        check('★ 主动结束清本局挑战态与 meta 跨局账本，限制当场撤销',
+          api.abandon(asc, meta) === true && asc.challenge === null &&
+          asc.challengeDone === false && asc.challengeOutcome === null &&
+          asc.challengeSeal === null && asc.challengeReleased === false &&
+          meta.activeAscensionChallenge === null && api.active(asc) === null &&
+          api.canStart('veil_abyss', asc, meta) === true,
+          'active=' + api.active(asc) + ' meta=' + meta.activeAscensionChallenge);
+        check('★ 主动结束不发奖、不消耗档位、不弹完成面板',
+          JSON.stringify(meta.challenges.completed) === JSON.stringify(doneBefore) &&
+          meta.challengePopupPending === null && asc.challengeDone === false,
+          'completed=' + JSON.stringify(meta.challenges.completed));
+
+        /* 换局不复活：startRun 唯一的续接读点就是 meta.activeAscensionChallenge（game.js:315）。
+         * 这里断言那一个读点已空 —— 不真调 startRun，避免把 e2e 当前局换掉。 */
+        check('★ 换周目不会把已结束的飞升挑战装回来（续接读点已清）',
+          !meta.activeAscensionChallenge && !asc.challenge,
+          '账本=' + meta.activeAscensionChallenge);
+
+        /* 进行中飞升挑战卡有出口，轮回挑战卡没有。用真 paneChallenges() 上屏断言。 */
+        const uiS = SB.state.freshRun(false);
+        uiS.challenge = { id: 'veil_abyss', tier: 0 };
+        SB.game.run = () => uiS;
+        /* 挑战页默认是「轮回挑战」视图，飞升卡根本不在 DOM 里；不切视图就是假红
+         * （同一坑此前已在 NaN 探针上踩过一次）。当前 s.challenge 是 ascension:true，
+         * 解锁判据因此为真，setChallengeView 不会拒绝。 */
+        SB.ui.render.setChallengeView('ascension');
+        const paneAsc = SB.ui.render.paneChallenges();
+        check('挑战页：进行中的飞升挑战卡显示「结束本次挑战」按钮',
+          paneAsc.includes('data-challenge-abandon="veil_abyss"') &&
+          paneAsc.includes('结束本次挑战'),
+          '按钮数=' + (paneAsc.match(/data-challenge-abandon=/g) || []).length);
+        uiS.challenge = { id: 'drift_terra', tier: 0 };
+        SB.ui.render.setChallengeView('prestige');
+        const paneLoop = SB.ui.render.paneChallenges();
+        check('挑战页：轮回挑战卡不显示主动结束按钮',
+          !paneLoop.includes('data-challenge-abandon='),
+          '按钮数=' + (paneLoop.match(/data-challenge-abandon=/g) || []).length);
+
+        /* 本局副作用回滚：新难题的壳厚按倍率放大过，钳形攻势注入过失能逆时屋。 */
+        const em = SB.state.freshRun(false);
+        em.challenge = { id: 'veil_eternity_moment', tier: 1 };   // ×10
+        const oldShell = api.shellTarget(em);
+        em.iceShell = oldShell;
+        em.shell = Math.round(oldShell / 2);   // 玩家已削掉一半
+        meta.activeAscensionChallenge = { id: 'veil_eternity_moment', tier: 1 };
+        api.abandon(em, meta);
+        const newShell = api.shellTarget(em);
+        check('★ 新难题结束后天壳回落到基础值，且保留已削掉的百分比',
+          newShell < oldShell && em.iceShell === newShell &&
+          Math.abs(em.shell - Math.round(newShell / 2)) <= 1,
+          oldShell + ' → ' + newShell + '，当前 ' + em.shell);
+
+        const pc = SB.state.freshRun(false);
+        pc.challenge = { id: 'veil_temporal_pincer', tier: 0 };   // 注入 20 座
+        pc.chrono.disabledCount = 25;                            // 自带 5 + 注入 20
+        meta.activeAscensionChallenge = { id: 'veil_temporal_pincer', tier: 0 };
+        api.abandon(pc, meta);
+        check('★ 时间钳形攻势结束后只扣回注入的 20 座，自带逆时屋不受影响',
+          pc.chrono.disabledCount === 5,
+          'disabledCount=' + pc.chrono.disabledCount);
+
+        /* 2026-11-30 玩家截图「本轮全产出 -NaN%」：时间钳形攻势的档位字段是
+         * disabledChronoHouses / populationBuildingSurcharge，**没有 cap**；缺专属分支时
+         * 落到 production_penalty 模板，Math.round(undefined * 100) = NaN 直接上屏。
+         * 两件事一起锁：① 这张卡的档位行印对数值；② 整页挑战卡零 NaN（同类第三次复发，
+         * 前两次是 conqueror 2026-11-15、veil_starve/veil_cramped 2026-11-21）。
+         * ⚠️ 它属「飞升挑战」分组，默认 view 是 prestige ⇒ 必须先切 view 才渲染得到这张卡；
+         *    切 view 的门槛是 meta.veil.count > 0 或进行中挑战本身属飞升组 —— 这里给后者
+         *    （tpS.challenge 就是它），不依赖 meta.veil 的脏状态。 */
+        const tpS = SB.state.freshRun(false);
+        tpS.challenge = { id: 'veil_temporal_pincer', tier: 0 };
+        SB.game.run = () => tpS;
+        SB.ui.render.setChallengeView('prestige');   // 先归位，保证下面这次切换一定返回 true
+        const viewSwitched = SB.ui.render.setChallengeView('ascension');
+        const paneAll = SB.ui.render.paneChallenges();
+        check('挑战页所有档位说明零 NaN（缺 cap 分支的通用防回归）',
+          viewSwitched === true && paneAll.indexOf('NaN') < 0,
+          '切 view=' + viewSwitched + ' NaN 出现 ' + (paneAll.match(/NaN/g) || []).length + ' 次');
+        check('时间钳形攻势档位行：第一档 20 座 +200%、第二档 15 座 +400%、第三档 10 座 +600%',
+          paneAll.includes('开局 20 座失能逆时屋 · 人口上限建筑消耗 +200%') &&
+          paneAll.includes('开局 15 座失能逆时屋 · 人口上限建筑消耗 +400%') &&
+          paneAll.includes('开局 10 座失能逆时屋 · 人口上限建筑消耗 +600%'),
+          '');
+        SB.ui.render.setChallengeView('prestige');
+      } finally {
+        SB.game.run = savedRunRef;
+        meta.activeAscensionChallenge = savedActiveAsc;
+        meta.challenges.completed = savedCompleted;
+        meta.challengePopupPending = savedPopup;
+        meta.veil = savedVeil;
+        SB.state.saveMeta(meta);
+      }
+    }
   } finally {
     meta.challenges = savedProgress;
     meta.achv = savedAchv;

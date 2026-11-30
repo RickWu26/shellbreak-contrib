@@ -43,7 +43,17 @@ html[data-ui-theme="day"] .story-actions .story-close:hover:not(:disabled){backg
 @keyframes storySheen{to{transform:translateX(100%)}}
 @keyframes storyIconPulse{0%,100%{box-shadow:0 0 0 6px rgba(105,226,223,.045),0 0 30px rgba(105,226,223,.18)}50%{box-shadow:0 0 0 10px rgba(105,226,223,.075),0 0 42px rgba(105,226,223,.32)}}
 @keyframes storySheetIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-@media(max-width:600px){.modal.story-modal{align-items:flex-end;padding:0}.story-modal:not(.story-crisis) .story-box{box-sizing:border-box;max-height:calc(100vh - 16px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.story-modal .story-box{width:100%;max-width:none;border-radius:20px 20px 0 0;padding:20px 18px calc(16px + env(safe-area-inset-bottom,0px));animation:storySheetIn .34s cubic-bezier(.2,.75,.25,1) both}.story-hero-copy h3{font-size:22px}.story-actions .big{width:100%}}
+/* ⚠️ 2026-11-30 修复（玩家反馈：科技页解锁弹窗只露上半截、两个按钮点在屏幕外）
+ * 根因：手机端 .story-box 的高度上限只由 `100dvh` 计算。`dvh` 跟的是 visualViewport，
+ *   在 TapTap 小游戏容器（以及部分机型 WebView）里会被上报成远小于屏幕高度的值
+ *   （实测该机型算成 ~250px）⇒ 卡片被压到 234px 高，内容 476px 只能露出上半截，
+ *   「关闭 / 进入科技页」全在滚动区外，玩家看不到也点不到，看着就像卡死。
+ * 修法：三条 max-height 顺序兜底，最后一条 `100%` **不依赖 vh / dvh / env 任何一项**
+ *   —— .modal 是 position:fixed;inset:0，高度等于真实视口，flex item 的百分比上限
+ *   相对它解析，容器算错也只会压扁卡片而不会溢出到屏幕外（原本的问题正是溢出+裁切）。
+ * 同理作用在下方 @media(max-width:650px) 的通用 .box / .intro-pop 上（所有手机弹窗共用）。
+ * ⚠️ 不要删掉前面两条：老浏览器（不支持 dvh）靠第一条 `100vh` 生效，第三条只是最后的保险。 */
+@media(max-width:600px){.modal.story-modal{align-items:flex-end;padding:0}.story-modal:not(.story-crisis) .story-box{box-sizing:border-box;max-height:calc(100vh - 16px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px);max-height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.story-modal .story-box{width:100%;max-width:none;border-radius:20px 20px 0 0;padding:20px 18px 16px;padding:20px 18px calc(16px + env(safe-area-inset-bottom,0px));animation:storySheetIn .34s cubic-bezier(.2,.75,.25,1) both}.story-hero-copy h3{font-size:22px}.story-actions .big{width:100%}}
 @media(max-width:600px){.story-modal.story-crisis .story-box{max-height:88vh;max-height:88dvh}.story-modal.story-crisis .story{min-height:60px}}
 @media(prefers-reduced-motion:reduce){.story-modal .story-box,.story-modal .story-box:before,.story-hero-icon{animation:none}.story-actions .big,.story-actions .big span{transition:none}}
 html[data-ui-theme="day"] .modal.story-modal{background:rgba(31,54,60,.38)}
@@ -401,7 +411,37 @@ html[data-ui-theme="day"] #pane-meta .star-exchange-group .exchange-batch{color:
 .meta-tide-bar>small{margin-left:auto;color:var(--dim);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-ui-theme="day"] .meta-tide-bar{border-color:rgba(117,104,196,.24);background:linear-gradient(120deg,rgba(239,237,252,.97),rgba(246,248,246,.97) 72%)}
 html[data-ui-theme="day"] .meta-tide-bar>span,html[data-ui-theme="day"] .meta-tide-bar>b{color:#6459a8}
+/* 星屑商店的同一根吸附条（2026-11-28 玩家反馈「星屑商店看不到星屑点」）：
+ * 几何、粘附、响应式全部继承 .meta-tide-bar，这里**只换 4 个颜色**（边框/底/标签/数字），
+ * 免得两个商店的条慢慢走形。星屑是青蓝色系（资源图标 #80d8ed），与轮回商店的紫分开，
+ * 玩家扫一眼就知道自己在哪个商店。 */
+.meta-tide-bar.is-stardust{border-color:rgba(128,216,237,.34);background:linear-gradient(120deg,rgba(11,46,62,.97),rgba(8,20,34,.97) 70%)}
+.meta-tide-bar.is-stardust>span{color:#8edcf2}
+.meta-tide-bar.is-stardust>b{color:#dcf6ff}
+/* 标签前挂星屑图标（轮回条是纯文字，星屑条带图更好认；18px 与原资源图标同视觉重量） */
+.meta-tide-bar-icon{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+html[data-ui-theme="day"] .meta-tide-bar.is-stardust{border-color:rgba(70,150,175,.28);background:linear-gradient(120deg,rgba(231,247,252,.97),rgba(246,248,246,.97) 72%)}
+html[data-ui-theme="day"] .meta-tide-bar.is-stardust>span,html[data-ui-theme="day"] .meta-tide-bar.is-stardust>b{color:#2b7b91}
 @media(max-width:760px){.meta-tide-bar{padding:7px 10px;gap:6px}.meta-tide-bar>b{font-size:17px}.meta-tide-bar>small{font-size:8px}}
+/* 轮回点商店顶栏快捷兑换（2026-11-30）：只给 .has-exchange 加第二行，星屑商店的吸附条
+ * 一行不动。按钮沿用 star-exchange-group 的 data-* / i18n，不复制第二份换算规则。 */
+.meta-tide-bar.has-exchange{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"label value note" "quick quick quick";align-items:center;row-gap:7px}
+.meta-tide-bar.has-exchange>span{grid-area:label}
+.meta-tide-bar.has-exchange>b{grid-area:value}
+.meta-tide-bar.has-exchange>small{grid-area:note;justify-self:end;margin-left:0;max-width:100%}
+.meta-quick-exchange{grid-area:quick;display:flex;align-items:center;gap:6px;min-width:0;padding-top:6px;border-top:1px solid rgba(169,160,255,.22)}
+.meta-quick-exchange-title{flex:0 0 auto;color:#c1baff;font-size:10px;font-weight:750;white-space:nowrap}
+.meta-quick-exchange .exchange-step{margin-left:auto;min-width:38px;padding:2px 6px;font-size:10px;white-space:nowrap}
+.meta-quick-exchange .btn.buy{margin-left:0;min-width:0;padding:3px 7px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta-quick-exchange .hover-info-btn{margin-left:0}
+html[data-ui-theme="day"] .meta-quick-exchange{border-top-color:rgba(117,104,196,.2)}
+html[data-ui-theme="day"] .meta-quick-exchange-title{color:#6459a8}
+@media(max-width:760px){
+  .meta-tide-bar.has-exchange{row-gap:5px}
+  .meta-quick-exchange{gap:4px}
+  .meta-quick-exchange-title{display:none}
+  .meta-quick-exchange .btn.buy{padding:3px 4px;font-size:9px}
+}
 .meta-overview{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(210px,1fr);gap:10px;margin:-2px 0 14px;padding:13px;border:1px solid rgba(169,160,255,.24);border-radius:14px;background:linear-gradient(120deg,rgba(89,79,157,.2),rgba(16,42,66,.52) 65%)}
 .meta-balance{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:2px 8px}
 .meta-balance>span{color:#c1baff;font-size:10px;font-weight:750;letter-spacing:.8px}.meta-balance strong{margin:1px 0;color:#e5e1ff;font-size:30px;line-height:1.15;font-variant-numeric:tabular-nums}.meta-balance small{color:var(--dim);font-size:9px}
@@ -597,9 +637,9 @@ html[data-ui-theme="day"] .tree-civic .technode.tree-node.open .tree-state-dot{
 
 @media(max-width:650px){
   .modal:not(.tree-modal):not(.break-modal){align-items:flex-end;padding:0}
-  .modal:not(.tree-modal):not(.break-modal) .box{box-sizing:border-box;width:100%;max-height:calc(100dvh - 16px);overflow-y:auto;border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+  .modal:not(.tree-modal):not(.break-modal) .box{box-sizing:border-box;width:100%;max-height:calc(100dvh - 16px);max-height:100%;overflow-y:auto;border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
   .intro-mask{align-items:flex-end;padding:0}
-  .intro-pop{box-sizing:border-box;width:100%;max-height:calc(100dvh - 16px);overflow-y:auto;border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+  .intro-pop{box-sizing:border-box;width:100%;max-height:calc(100dvh - 16px);max-height:100%;overflow-y:auto;border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
 }
 @media(max-width:430px){
   .wrap{width:calc(100% - 16px)}
@@ -1450,10 +1490,14 @@ html[data-ui-theme="day"] .track-dock.is-ready .td-cost{color:#2c6e47}
 html[data-ui-theme="day"] .wonder-grid>.row>.wonder-actions>.track-toggle{background:#eaf1f6;border-color:#a9c3d4;color:#3d6076}
 html[data-ui-theme="day"] .wonder-grid>.row>.wonder-actions>.track-toggle.on{background:#c9efd5;border-color:#378b57;color:#15542e}
 
-/* 工坊配方行：追踪占独立网格行，不参与四颗数量钮的宽度计算。 */
-.workshop-crafts>.row .craftbtns>.track-toggle{grid-column:1/-1;justify-self:start;align-self:start;width:auto;min-width:84px;max-width:100%;box-sizing:border-box;white-space:nowrap;background:#152a3d;border-color:#33586f;color:#9fc3d8}
-.workshop-crafts>.row .craftbtns .track-toggle.on{background:#155b38;border-color:#43bb78;color:#c5f4d6}
-html[data-ui-theme="day"] .workshop-crafts>.row .craftbtns .track-toggle{background:#eaf1f6;border-color:#a9c3d4;color:#3d6076}
+/* 工坊配方行：追踪按钮挂在名字行右端（2026-11-29）。
+ * ⚠️ 曾经放在 .craftbtns（4 列 grid）里、`grid-column:1/-1` 独占第二行 ⇒ 材料跨过
+ *    阈值时整卡高度 +39px（34px 按钮 + 5px 行距），手机端列表里下方卡片全跟着跳。
+ *    名字行高度由 36px 图标决定，按钮定高 26px ⇒ 在/不在都不改变行高。
+ * ⚠️ 与 11-25 巢穴「差额条」同构：会随状态出现/消失的控件不能占文档流。 */
+.workshop-crafts>.row .track-toggle{flex:none;margin-left:auto;align-self:center;width:auto;min-width:0;height:26px;min-height:26px;box-sizing:border-box;padding:0 9px;border-radius:8px;white-space:nowrap;font-size:11px;line-height:1;background:#152a3d;border-color:#33586f;color:#9fc3d8}
+.workshop-crafts>.row .track-toggle.on{background:#155b38;border-color:#43bb78;color:#c5f4d6}
+html[data-ui-theme="day"] .workshop-crafts>.row .track-toggle{background:#eaf1f6;border-color:#a9c3d4;color:#3d6076}
 
 /* 跳转落地高亮（1.4s）：玩家点小框跳过去时必须一眼找到落在哪一行 ——
  * 列表一屏十几行，只滚不闪等于「跳了但你不知道跳到哪」。

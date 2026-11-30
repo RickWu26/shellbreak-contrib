@@ -182,11 +182,25 @@
     return true;
   }
   function descOf(id) {
+    var policy = policyById(id);
+    var research = SB.ui && SB.ui.renderParts && SB.ui.renderParts.research;
+    var dictionary = root.ShellbreakLocales && root.ShellbreakLocales['zh-CN'];
+    var key = 'heritage.' + id + '.desc';
+    if (policy && dictionary && typeof dictionary[key] === 'string' &&
+        SB.i18n && SB.i18n.t && research && typeof research.policyDescriptionParams === 'function') {
+      var text = SB.i18n.t(key, research.policyDescriptionParams(policy));
+      if (text && !/\{[A-Za-z0-9_]+\}/.test(text)) return text;
+    }
     if (Object.prototype.hasOwnProperty.call(HERITAGE_DESC, id)) return HERITAGE_DESC[id];
-    var p = policyById(id);
-    return (p && p.desc) || '';
+    if (policy && research && typeof research.policyDesc === 'function') return research.policyDesc(policy);
+    return (policy && policy.desc) || '';
   }
-  function nameOf(id) { var p = policyById(id); return (p && p.name) || id; }
+  function nameOf(id) {
+    var policy = policyById(id);
+    var research = SB.ui && SB.ui.renderParts && SB.ui.renderParts.research;
+    if (policy && research && typeof research.policyName === 'function') return research.policyName(policy);
+    return (policy && policy.name) || id;
+  }
   function roman(stage) { return ROMAN[stage - 1] || String(stage); }
   function maxStage() { return 7; }
 

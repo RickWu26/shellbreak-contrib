@@ -1,4 +1,4 @@
-"""重打 TapTap 上传包 rc03（壳厚 10w → 50w 后）。
+"""从当前仓库源码重打 TapTap 上传包。
 
 包结构硬规范（rc01 解析失败实证）：
   解压后必须**只有一个文件夹**，index.html 在那一层里。
@@ -6,20 +6,39 @@
   ① 顶层条目数 == 1，且下一层有 index.html
   ② **真解压到 %TEMP% 再 listdir** —— 不信任 zip 目录表
 """
+import argparse
+import atexit
+import hashlib
 import os
+import re
 import shutil
+import subprocess
+import tempfile
 import zipfile
 
-SRC = r'D:/shellbreak/TAPTAP-H5-OUTPUT/rc01-upload/shellbreak'
-OUT = os.environ.get('SB_TAPTAP_OUT',
-    r'D:/shellbreak/TAPTAP-H5-OUTPUT/shellbreak-taptap-public-rc34-v1.0.7.zip')
 TOP = 'shellbreak'
+REPO = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(REPO, 'src', 'config.js'), encoding='utf-8') as _vf:
+    _repo_version_match = re.search(r"\bVERSION\s*:\s*['\"]([^'\"]+)['\"]", _vf.read())
+_default_zip = '%s-TapTap-%s.zip' % (
+    TOP, _repo_version_match.group(1) if _repo_version_match else 'unversioned')
+
+_parser = argparse.ArgumentParser(description='从当前工作区构建 TapTap 上传包。')
+_parser.add_argument('--out', help='输出 ZIP 路径；默认按当前游戏版本命名并写入仓库的 TAPTAP-H5-OUTPUT 目录。')
+_args = _parser.parse_args()
+OUT = os.path.abspath(_args.out or os.environ.get('SB_TAPTAP_OUT') or
+                      os.path.join(REPO, 'TAPTAP-H5-OUTPUT', _default_zip))
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+
+# 每次都使用全新的临时暂存目录，避免复用旧工作区残留文件。
+STAGE_ROOT = tempfile.mkdtemp(prefix='shellbreak-taptap-stage-')
+atexit.register(shutil.rmtree, STAGE_ROOT, ignore_errors=True)
+SRC = os.path.join(STAGE_ROOT, TOP)
+os.makedirs(SRC, exist_ok=True)
 
 # ---------- 打包前：自动同步源码 → 包目录 ----------
 #⚠️ 2026-10-07 教训：包目录是**拷贝**，只改 src/ 会打出旧代码（壳厚 500000 那次差点踩）。
 #   封包前无条件从仓库根重新同步，不靠人记得手动 cp。
-REPO = r'D:/shellbreak'
-os.makedirs(SRC, exist_ok=True)
 def _sync_tree(src, dst):
     """增量同步：逐文件删除 dst 中源已不存在的文件(规避 safe-delete 批量删除阈值)，再覆盖复制。"""
     if os.path.isdir(dst):
@@ -42,6 +61,12 @@ for rel in ['index.html']:
 _sync_tree(os.path.join(REPO, 'css'), os.path.join(SRC, 'css'))
 _sync_tree(os.path.join(REPO, 'src'), os.path.join(SRC, 'src'))
 print('已自动同步 index.html / css / src -> 包目录')
+with open(os.path.join(SRC, 'src', 'config.js'), encoding='utf-8') as _vf:
+    _version_match = re.search(r"\bVERSION\s*:\s*['\"]([^'\"]+)['\"]", _vf.read())
+print('源码目录: %s' % REPO)
+print('暂存目录: %s' % SRC)
+print('输出 ZIP: %s' % OUT)
+print('游戏版本: %s' % (_version_match.group(1) if _version_match else 'unknown'))
 
 # ---------- 包体联网特征清理（2026-11-07 · 审核驳回整改）----------
 # src/ai-player.js 是本地 AI 试跑工具，index.html **从未引用**；内含一个死 fetch('/__ai-status')，
@@ -59,10 +84,10 @@ print('已排除未被 index.html 引用的 src/ai-player.js（含死 fetch）')
 #    走 package.json 的 electron-builder，读的正是主仓 src/，改了就等于改 Steam。
 #    上方 _sync_tree 每次封包都会用主仓 src/ 覆盖活目录，故补丁必须在同步**之后**重放。
 #    必须在 ai-player.js 排除**之后**：那个文件不进包、index.html 无其 ?v，扫到会误报。
-#    规则单一真相源 = tmp/_policy_replace.py（只替换中文显示文案/注释，不碰 id/数值/机制）。
+#    规则单一真相源 = scripts/taptap_policy_replace.py（只替换中文显示文案/注释，不碰 id/数值/机制）。
 #    幂等：替换后词已变，下次封包再跑一遍不再命中；?v 只在有实际改动时才 bump。
 import importlib.util as _ilu
-_spec = _ilu.spec_from_file_location('_policy_replace', os.path.join(REPO, 'tmp', '_policy_replace.py'))
+_spec = _ilu.spec_from_file_location('_policy_replace', os.path.join(REPO, 'scripts', 'taptap_policy_replace.py'))
 _pr = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_pr)
 _changed = _pr.apply_to(SRC)   # 返回实际被改写的 js 相对路径列表（相对包根，如 src/xxx.js）
 if _changed:
@@ -215,26 +240,33 @@ assert 'if (SB.onboarding && SB.onboarding.start) SB.onboarding.start(S);' in _g
 assert 'maybeTabUnlockPopups(S);' in _gm, '包内 game.js 的解锁叙事自动弹没接回去'
 
 _cfg = _read('src/config.js')
-assert "VERSION: 'Ver1.4.2'" in _cfg, '包内 config.js 版本号不是 Ver1.4.2'
+assert "VERSION: 'Ver1.4.4'" in _cfg, '包内 config.js 版本号不是 Ver1.4.4'
 
 # ---------- 更新日志本地化守卫（2026-11-06） ----------
 # CFG.CHANGELOG 的 items 已全部改成 i18n 语义 key：中文基准在
 # src/locales/zh-CN.js（进 TapTap 包），英文在 electron/locales/en-US.js
 #（Electron 专属，按规范不进包，故从 REPO 读）。旧守卫逐字搜中文串，
 # key 化后必然失效，这里改成「结构 + key + 双语资源」四重校验：
-#   ① 30 个版本都在（Ver1.4.2 + Ver1.4.1 + Ver1.4.0 + Ver1.3.2 + Ver1.3.1 + Ver1.3.0 + Ver1.2.4 + Ver1.2.3 + Ver1.2.2 + Ver1.2.1 + Ver1.2.0 + Ver1.1.1 + Ver1.1.0 + Ver1.0.17…Ver1.0.1），CHANGELOG 段剥注释后不含任何汉字（无中文硬编码回潮）；
-#   ② 恰 175 条语义 key、互不重复（Ver1.4.1 为 168 条；Ver1.4.2 追加 tide_perk_detail /
+#   ① 32 个版本都在（Ver1.4.4 + Ver1.4.3 + Ver1.4.2 + Ver1.4.1 + Ver1.4.0 + Ver1.3.2 + Ver1.3.1 + Ver1.3.0 + Ver1.2.4 + Ver1.2.3 + Ver1.2.2 + Ver1.2.1 + Ver1.2.0 + Ver1.1.1 + Ver1.1.0 + Ver1.0.17…Ver1.0.1），CHANGELOG 段剥注释后不含任何汉字（无中文硬编码回潮）；
+#   ② 恰 188 条语义 key、互不重复（Ver1.4.1 为 168 条；Ver1.4.2 追加 tide_perk_detail /
 #      ui.perk_detail_toggle / balance.gene_half 3 条 + 11-27 第二批 4 条
 #      （veil_four_new / ascension_persist / civic_unlock_icons / village_mobile_jump）：
-#      168+3+4=175。另 3 条（finale_ascension_open / chrono.multi_house / ui.unity_progress）
-#      实装但用户拍板不写进对外日志，词条留在词库、此处不计入）；
-#   ③ 包内 zh-CN 与仓库 en-US 都含这 175 个 key 且译文非空；
+#      168+3+4=175。Ver1.4.3 再追加 7 条（craft_track_jump / stardust_sticky_balance /
+#      offline_catchup_resume / ascension_lock_hint / frame_loading 前 5 条，后追加
+#      ascension_start_rewards / gov_passive_keep 2 条）：175+7=182；
+#      11-29 玩家反馈后再追加 veil_workshop_stardust 1 条：182+1=183。
+#      Ver1.4.4 追加 5 条（challenge_abandon / story_modal_squash / policy_desc_sign /
+#      meta_quick_exchange / challenge_tier_nan）：183+5=188。
+#      另 6 条实装但用户拍板不写进对外日志、词条留在词库、此处不计入：
+#      finale_ascension_open / chrono.multi_house / ui.unity_progress（Ver1.4.2 期）；
+#      i18n_leftover_chinese / void_map_labels / save_import_async（Ver1.4.3 期）；
+#   ③ 包内 zh-CN 与仓库 en-US 都含这 188 个 key 且译文非空；
 #   ④ 中英文都没有未烘焙的 {placeholder}，且废弃的机械 key 不再被引用。
 import re as _re
 import json as _json
 
 # Ver1.0.18 / Ver1.0.19 只封包、从未上线，已收编进 Ver1.1.0 段，不再作为独立段存在。
-_expected_versions = ['Ver1.4.2', 'Ver1.4.1', 'Ver1.4.0', 'Ver1.3.2', 'Ver1.3.1', 'Ver1.3.0', 'Ver1.2.4', 'Ver1.2.3', 'Ver1.2.2', 'Ver1.2.1', 'Ver1.2.0', 'Ver1.1.1', 'Ver1.1.0'] + ['Ver1.0.%d' % _n for _n in range(17, 0, -1)]
+_expected_versions = ['Ver1.4.4', 'Ver1.4.3', 'Ver1.4.2', 'Ver1.4.1', 'Ver1.4.0', 'Ver1.3.2', 'Ver1.3.1', 'Ver1.3.0', 'Ver1.2.4', 'Ver1.2.3', 'Ver1.2.2', 'Ver1.2.1', 'Ver1.2.0', 'Ver1.1.1', 'Ver1.1.0'] + ['Ver1.0.%d' % _n for _n in range(17, 0, -1)]
 for _v in _expected_versions:
     assert "v: '%s'" % _v in _cfg, '包内 config.js 更新日志缺 %s 条目' % _v
 
@@ -257,8 +289,8 @@ _chg_code = _re.sub(r'//[^\n]*', '', _chg_code)
 assert not _re.search(r'[\u4e00-\u9fff]', _chg_code), \
     '包内 config.js 的 CHANGELOG 仍残留中文硬编码条目（应先登记再引用 key）'
 _chg_keys = _re.findall(r"'((?:changelog|ui\.footer)\.[a-z0-9_.]+)'", _chg_body)
-assert len(_chg_keys) == 175, '包内 config.js 更新日志 key 数应为 175，实为 %d' % len(_chg_keys)
-assert len(set(_chg_keys)) == 175, '包内 config.js 更新日志有重复 key'
+assert len(_chg_keys) == 188, '包内 config.js 更新日志 key 数应为 188，实为 %d' % len(_chg_keys)
+assert len(set(_chg_keys)) == 188, '包内 config.js 更新日志有重复 key'
 
 def _strip_js_block_comments(_txt):
     """词库是 JS 对象字面量，允许 /* */ 注释；json.loads 不接受。
@@ -330,7 +362,7 @@ for _old_key in ['ui.render.anonymous_function.leaderboard',
 for _new_key in ['ui.footer.leaderboard_button', 'ui.footer.changelog_button']:
     assert _new_key in _idx, '包内 index.html 缺页脚语义 key: ' + _new_key
 assert '活动礼包码直接领取' not in _cfg, '包内 config.js 仍残留礼包码那条公开日志（用户要求删）'
-print('更新日志本地化守卫: OK (30 版本 / 175 key / zh-CN + en-US 双语齐全 / 无占位符 / 无废弃 key)')
+print('更新日志本地化守卫: OK (32 版本 / 188 key / zh-CN + en-US 双语齐全 / 无占位符 / 无废弃 key)')
 
 # ---------- 存档诊断 + 三个 P0（2026-10-29 / Ver1.0.4）----------
 # 这一批全是「玩家报存档没了」的对策，任何一条漏进包里都等于白改，所以逐条钉死。
@@ -624,66 +656,86 @@ print('包体零外部特征: OK (全文件类型 / 不剥注释 / fetch=0 / 非
       '/ 平台通道锚点 / CSP 必要指令 / ai-player 已排除 / tap 平台服务 %d 处仅清点)'
       % _tap_net_count)
 
-# ---------- 打包 ----------
-n = 0
-with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-    for root, dirs, files in os.walk(SRC):
-        dirs.sort()
-        files.sort()
-        for fn in files:
-            p = os.path.join(root, fn)
-            rel = os.path.relpath(p, SRC).replace(os.sep, '/')
-            z.write(p, f'{TOP}/{rel}')
-            n += 1
-print(f'files = {n}  sizeKB = {round(os.path.getsize(OUT) / 1024, 1)}')
+# ---------- Web / TapTap 共用源码合包，再验最终 ZIP ----------
+_out_parent = os.path.dirname(OUT)
+os.makedirs(_out_parent, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix='shellbreak-taptap-release-', dir=_out_parent) as _work:
+    _bundle = os.path.join(_work, 'bundle')
+    subprocess.run(
+        ['node', os.path.join(REPO, 'scripts', 'build_web_release.mjs'), '--taptap', SRC, _bundle],
+        check=True,
+        cwd=REPO,
+    )
 
-# ---------- 判据 ①：zip 目录表 ----------
-with zipfile.ZipFile(OUT) as z:
-    names = z.namelist()
-    tops = sorted({x.split('/')[0] for x in names})
-    print('①顶层 =', tops, 'count =', len(tops), '->', 'PASS' if len(tops) == 1 else 'FAIL')
-    print('  index.html =', [x for x in names if x.endswith('/index.html')])
-    print('  根下游离文件 =', [x for x in names if '/' not in x.rstrip('/')])
-    junk = [x for x in names if any(s in x for s in ('.DS_Store', 'assets/store/', 'shots/', '__MACOSX'))]
-    print('  垃圾条目 =', junk)
+    _candidate = os.path.join(_work, 'upload.zip')
+    _written = 0
+    with zipfile.ZipFile(_candidate, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as _archive:
+        for _root, _dirs, _files in os.walk(_bundle):
+            _dirs.sort()
+            _files.sort()
+            for _name in _files:
+                _path = os.path.join(_root, _name)
+                if os.path.islink(_path):
+                    continue
+                _rel = os.path.relpath(_path, _bundle).replace(os.sep, '/')
+                _archive.write(_path, TOP + '/' + _rel)
+                _written += 1
 
-# ---------- 判据 ②：真解压 ----------
-TMP = os.path.join(os.environ['TEMP'], 'sb-rc03-unzip-verify')
-if os.path.isdir(TMP):
-    shutil.rmtree(TMP)
-os.makedirs(TMP)
-with zipfile.ZipFile(OUT) as z:
-    z.extractall(TMP)
-entries = os.listdir(TMP)
-dirs = [e for e in entries if os.path.isdir(os.path.join(TMP, e))]
-files = [e for e in entries if os.path.isfile(os.path.join(TMP, e))]
-print('② 解压根下 =', entries, '文件夹 =', dirs, '游离文件 =', files)
-print('  ->', 'PASS' if len(dirs) == 1 and not files else 'FAIL')
+    _unpacked = os.path.join(_work, 'unpacked')
+    with zipfile.ZipFile(_candidate) as _archive:
+        _names = _archive.namelist()
+        _bad_member = _archive.testzip()
+        _tops = sorted({name.split('/', 1)[0] for name in _names})
+        _unsafe = [name for name in _names if '\\' in name or '..' in name.split('/')]
+        assert _tops == [TOP], 'ZIP 必须只有 shellbreak 一个顶层目录: %s' % _tops
+        assert not _unsafe, 'ZIP 含不安全路径: %s' % _unsafe[:8]
+        assert _bad_member is None, 'ZIP 校验失败: %s' % _bad_member
+        _archive.extractall(_unpacked)
 
-root = os.path.join(TMP, dirs[0])
-inner = sorted(os.listdir(root))
-print('  该层内容 =', inner)
-print('  index.html 在里面 ->', 'PASS' if 'index.html' in inner else 'FAIL')
+    _entries = os.listdir(_unpacked)
+    assert _entries == [TOP], '真实解压后顶层必须只有 shellbreak 目录: %s' % _entries
+    _package_root = os.path.join(_unpacked, TOP)
+    _files = {
+        os.path.relpath(os.path.join(_root, _name), _package_root).replace(os.sep, '/')
+        for _root, _dirs, _names_in_dir in os.walk(_package_root)
+        for _name in _names_in_dir
+    }
+    _required_non_assets = {
+        'index.html', 'app.min.js', 'css/app.min.css',
+        'locales/zh-CN.min.js', 'locales/i18n.min.js', 'src/ui/star-map-frame.html',
+    }
+    _actual_non_assets = {name for name in _files if not name.startswith('assets/')}
+    assert _actual_non_assets == _required_non_assets, \
+        '合包入口文件清单不符: %s' % sorted(_actual_non_assets ^ _required_non_assets)
+    assert len(_files) == len(_names) == _written, \
+        'ZIP 条目数与真实解压文件数不符: ZIP=%d 解压=%d 写入=%d' % (len(_names), len(_files), _written)
+    assert not any(any(token in name for token in ('.DS_Store', 'assets/store/', 'shots/', '__MACOSX')) for name in _files), \
+        'ZIP 含不应上传的文件'
 
-total = sum(len(f) for _, _, f in os.walk(root))
-print('  解压后文件总数 =', total, '(打包写入 %d)' % n, '->', 'PASS' if total == n else 'FAIL')
+    _root_dirs = {name.split('/', 2)[1] for name in _files if name.startswith('assets/') and len(name.split('/', 2)) > 1}
+    assert _root_dirs <= set(ASSET_DIRS), '合包包含未登记素材目录: %s' % sorted(_root_dirs - set(ASSET_DIRS))
+    for _dir in ASSET_DIRS:
+        assert any(name.startswith('assets/' + _dir + '/') for name in _files), \
+            '合包素材目录缺失或为空: assets/%s' % _dir
 
-# ---------- 判据 ③：解压出来的壳厚必须是 50 万、广告位必须已回填 ----------
-with open(os.path.join(root, 'src', 'config.js'), encoding='utf-8') as f:
-    lines = [ln.strip() for ln in f]
-got = [ln for ln in lines if 'ICE_SHELL:' in ln]
-print('③ 解压后 config.js 壳厚 =', got, '->', 'PASS' if 'ICE_SHELL: 500000' in got[0] else 'FAIL')
-sid = [ln for ln in lines if 'SPACE_ID:' in ln]
-print('   解压后 AD.SPACE_ID   =', sid,
-      '->', 'PASS' if sid and "'1054324'" in sid[0] else 'FAIL')
+    _index = open(os.path.join(_package_root, 'index.html'), encoding='utf-8').read()
+    _app = open(os.path.join(_package_root, 'app.min.js'), encoding='utf-8').read()
+    assert 'data-spd' not in _index and 'id="btnAd"' in _index, '合包入口缺少渠道控件或残留手动倍速'
+    assert 'locales/zh-CN.min.js' in _index and 'locales/i18n.min.js' in _index, \
+        '合包入口未固定加载简中词库与 i18n helper'
+    assert 'electron/locales/' not in _index, 'TapTap 入口不得加载 Electron 专属翻译词库'
+    assert re.search(r'href="css/app\.min\.css\?v=[0-9a-f]{12}"', _index), '合包样式缺内容哈希版本号'
+    # ⚠️ 2026-11-29：esbuild 会把 500000 压成等值的 `5e5`，只认字面量的正则必假红。
+    #    这里两种写法都接受，判据仍是「数值等于 500000」。
+    assert re.search(r'ICE_SHELL\s*:\s*(?:500000|5e5)\b', _app), '合包游戏配置壳厚不是 500000'
+    assert re.search(r'SPACE_ID\s*:\s*["\']1054324["\']', _app), '合包广告位没有回填'
 
-# ---------- 判据 ④：解压后的 index.html 不能带手动倍速、必须带广告控件 ----------
-with open(os.path.join(root, 'index.html'), encoding='utf-8') as f:
-    idx2 = f.read()
-print('④ 解压后 data-spd 数量  =', idx2.count('data-spd'), '->', 'PASS' if 'data-spd' not in idx2 else 'FAIL')
-print('   解压后广告控件 btnAd  =', 'PASS' if 'id="btnAd"' in idx2 else 'FAIL')
-print('   解压后 config 版本号  =',
-      [ln.strip() for ln in idx2.split('\n') if 'src/config.js?v=' in ln])
+    os.replace(_candidate, OUT)
 
-shutil.rmtree(TMP)
-print('\n临时验证目录已清理')
+print('TapTap ZIP 验收通过：%s，%d 个文件，%s 字节' % (OUT, len(_files), format(os.path.getsize(OUT), ',')))
+_sha = hashlib.sha256()
+with open(OUT, 'rb') as _zip_file:
+    for _chunk in iter(lambda: _zip_file.read(1024 * 1024), b''):
+        _sha.update(_chunk)
+print('SHA256: %s' % _sha.hexdigest())
+shutil.rmtree(STAGE_ROOT, ignore_errors=True)

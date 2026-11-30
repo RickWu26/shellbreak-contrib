@@ -240,11 +240,16 @@
      * ⚠️ 与下面 .meta-overview 里的余额**同源**（都读 m.tide），不另写算式 ⇒ 面板===数据。
      * ⚠️ sticky 的滚动祖先是整页（.card 没有 overflow）⇒ top:0 直接贴视口顶；
      *    本项目没有固定顶栏，不需要给 header 留避让高度。 */
-    var h = '<div class="meta-tide-bar"><span>' + tr('ui.prestige.balance.label', null, '轮回点余额') + '</span>' +
+    /* 2026-11-30 玩家反馈：轮回点不够时要切到星屑商店翻到页底去换，太远。
+     * 把同一套兑换按钮挂进这根常驻吸附条（第二行），档位与两个商店共用同一份视图态；
+     * ⚠️ 不在这里重算汇率/钳制，一律走 render.js 的 exchangeQuickMarkup（与星屑商店同源）。 */
+    var quickExchange = SB.ui && SB.ui.render && SB.ui.render.exchangeQuickMarkup
+      ? SB.ui.render.exchangeQuickMarkup(m) : '';
+    var h = '<div class="meta-tide-bar has-exchange"><span>' + tr('ui.prestige.balance.label', null, '轮回点余额') + '</span>' +
       '<b>' + m.tide.toFixed(2) + '</b>' +
       '<small>' + tr('ui.prestige.balance.sticky_note', {
         nodeCount: ownedNodes, totalNodeCount: totalNodes, totalLevels: totalLevels
-      }, '已点亮 {nodeCount}/{totalNodeCount} 节点 · 累计 {totalLevels} 阶') + '</small></div>' +
+      }, '已点亮 {nodeCount}/{totalNodeCount} 节点 · 累计 {totalLevels} 阶') + '</small>' + quickExchange + '</div>' +
       '<section class="meta-overview"><div class="meta-balance"><span>' + tr('ui.prestige.balance.label', null, '轮回点余额') + '</span>' +
       '<strong>' + m.tide.toFixed(2) + '</strong><small>' + tr('ui.prestige.balance.retention_note', null, '跨周目保留 · 用于永久强化') + '</small></div>' +
       '<div class="meta-stats"><div><span>' + tr('ui.prestige.stats.spent', null, '累计消费/兑出') + '</span><b>' + m.spent.toFixed(2) + '</b></div>' +

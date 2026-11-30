@@ -67,6 +67,11 @@ export function run({ SB, check, doc }) {
   const keepTide = m.tide;
   try {
     m.shopUnlocked = true;   // 让 meta 页渲染完整内容（含余额摘要），状态确定且内容丰富
+    /* ⚠️ 2026-11-29：render.js 的「隐藏页签不重绘」会让 pane-meta 在非当前页签时被
+     * 整段跳过（node.classList.contains('hidden') ⇒ continue），于是下面三次 renderPanes
+     * 一次都不会写 innerHTML，writes 恒 0 ⇒ 本套件的三条断言全部失真。
+     * 这里先真的切到 meta 页（等价「玩家正看着商店」），让节点回到可见态。 */
+    SB.game.setTab('meta');
 
     // 基准态：先渲染一次，把守卫落到已知基准（写或不写都行，不断言绝对值）
     SB.ui.render.renderPanes();

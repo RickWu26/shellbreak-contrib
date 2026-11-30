@@ -517,6 +517,18 @@
     return h;
   }
 
+  function voidDomainLabelArt(domain, name, selected, lit) {
+    var motifs = {
+      wither: '<g class="label-motif label-life"><path d="M-84 5 C-72 5 -70 -2 -62 -6 M84 5 C72 5 70 -2 62 -6"/><path class="label-leaf" d="M-75 -2 Q-69 -12 -61 -7 Q-65 1 -75 -2 Z M75 -2 Q69 -12 61 -7 Q65 1 75 -2 Z"/><path class="label-rule" d="M-39 23 Q0 29 39 23"/></g>',
+      warlord: '<g class="label-motif label-war"><path d="M-88 -10 H-76 L-68 -2 M88 -10 H76 L68 -2 M-88 10 H-76 L-68 2 M88 10 H76 L68 2"/><path class="label-redline" d="M-53 23 H-14 M14 23 H53"/><path d="M-5 23 H5" class="label-rivet"/></g>',
+      lore: '<g class="label-motif label-book"><path d="M-57 20 Q-29 11 0 22 Q29 11 57 20 M0 22 V29 M-57 20 V27 M57 20 V27"/><path class="label-page" d="M-45 23 Q-25 18 -10 24 M45 23 Q25 18 10 24"/></g>',
+      emperor: '<g class="label-motif label-crown"><path d="M-34 -12 L-24 -24 L-10 -12 L0 -30 L10 -12 L24 -24 L34 -12 V-8 H-34 Z"/><path class="label-redline" d="M-44 23 H44"/><circle class="label-crown-gem" cx="0" cy="-20" r="2"/></g>',
+      pleasure: '<g class="label-motif label-vine"><path d="M-84 15 C-69 9 -76 -2 -62 -8 M84 15 C69 9 76 -2 62 -8 M-73 10 Q-64 2 -59 8 Q-64 14 -73 10 Z M73 10 Q64 2 59 8 Q64 14 73 10 Z M-70 -2 Q-67 -12 -59 -10 Q-59 -3 -70 -2 Z M70 -2 Q67 -12 59 -10 Q59 -3 70 -2 Z"/><path class="label-rule" d="M-40 23 Q0 28 40 23"/></g>'
+    };
+    return '<g class="void-domain-label label-' + domain.id + (selected ? ' is-selected' : '') + (lit ? ' is-lit' : ' is-unlit') + '" transform="translate(' + domain.x + ' ' + domain.y + ')" aria-hidden="true">'
+      + (motifs[domain.id] || '') + '<text class="void-map-label" x="0" y="8">' + esc(name) + '</text></g>';
+  }
+
   function voidMapMarkup() {
     var preview = voidPreviewMode, lit = voidLitCount(), h = '<section class="void-map-panel' + (preview ? ' preview' : '') + '">'
       + '<div class="void-map-canvas">'
@@ -524,18 +536,26 @@
       + '<div class="void-map-lights" aria-hidden="true">';
     VOID_DOMAINS.forEach(function (domain) {
       h += '<img class="void-map-light' + (preview ? ' is-preview' : '')
-        + ((preview && selectedVoidDomain === domain.id) || (!preview && voidDomainLv(domain.id) > 0) ? ' is-lit' : '')
+        + (!preview && voidDomainLv(domain.id) > 0 ? ' is-lit' : '')
         + '" src="' + domain.light + '" alt="" draggable="false">';
     });
     h += '</div><div class="void-space-grain" aria-hidden="true"></div>'
-      + '<svg class="void-map-regions" viewBox="0 0 1671 941" preserveAspectRatio="none" role="group">';
+      + '<div class="space-pulse-layer" aria-hidden="true"></div>'
+      + '<svg class="void-map-regions" viewBox="0 0 1671 941" preserveAspectRatio="none" role="group">'
+      + '<defs>'
+      + '<linearGradient id="void-label-wither" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff3d0"/><stop offset=".55" stop-color="#bfd8c2"/><stop offset="1" stop-color="#e7c77b"/></linearGradient>'
+      + '<linearGradient id="void-label-warlord" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0eee4"/><stop offset=".48" stop-color="#aeb9bd"/><stop offset="1" stop-color="#d5a78f"/></linearGradient>'
+      + '<linearGradient id="void-label-lore" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f8edcf"/><stop offset=".55" stop-color="#dfca91"/><stop offset="1" stop-color="#b7d2d0"/></linearGradient>'
+      + '<linearGradient id="void-label-emperor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff0ba"/><stop offset=".5" stop-color="#e1bf6f"/><stop offset="1" stop-color="#ae773a"/></linearGradient>'
+      + '<linearGradient id="void-label-pleasure" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f9e8d5"/><stop offset=".5" stop-color="#e8d2ef"/><stop offset="1" stop-color="#c6d4bc"/></linearGradient>'
+      + '</defs>';
     VOID_DOMAINS.forEach(function (domain) {
       var level = voidDomainLv(domain.id), active = preview || level > 0;
       var domainName = tr('domain.' + domain.id + '.name', '');
       h += '<path class="void-map-region lv' + level + (preview ? ' preview' : '') + (selectedVoidDomain === domain.id ? ' is-selected' : '') + '" d="' + domain.d + '"'
         + (active ? ' data-' + (preview ? 'void-preview-domain' : 'void-domain') + '="' + domain.id + '" role="button" tabindex="0" aria-pressed="' + (selectedVoidDomain === domain.id ? 'true' : 'false') + '" aria-label="' + esc(trp('ui.veil.void.domain.region.aria', { domainName: domainName }, '')) + '"' : ' aria-hidden="true"') + '>'
         + '</path>';
-      if (active) h += '<text class="void-map-label' + (selectedVoidDomain === domain.id ? ' is-selected' : '') + '" x="' + domain.x + '" y="' + domain.y + '" aria-hidden="true">' + esc(domainName) + '</text>';
+      h += voidDomainLabelArt(domain, domainName, selectedVoidDomain === domain.id, level > 0);
     });
     h += '</svg></div>';
     if (!preview) h += '<div class="void-map-caption">'
@@ -569,7 +589,7 @@
     var metaLocked = level === 3 && progress < 3;
     var domainName = tr('domain.' + id + '.name', ''), npcName = tr('npc.' + id + '.name', '');
     var creedId = VOID_TENETS[id];
-    var h = '<div class="void-dialog-scrim"><section class="void-dialog-card" role="dialog" aria-modal="true" aria-labelledby="void-dialog-title">'
+    var h = '<div class="void-dialog-scrim"><section class="void-dialog-card' + (inspect ? '' : ' is-unlock') + '" role="dialog" aria-modal="true" aria-labelledby="void-dialog-title">'
       + '<img class="void-dialog-portrait" src="' + domain.portrait + '" alt="' + esc(trp('ui.veil.void.portrait.aria', { npcName: npcName }, '')) + '">'
       + '<div class="void-dialog-copy"><header class="void-dialog-heading"><div class="void-eyebrow">' + esc(domainName) + '</div><h3 id="void-dialog-title">'
       + esc(trp('ui.veil.void.dialog.title', { domainName: domainName, npcName: npcName, level: level }, '')) + '</h3>'
@@ -605,7 +625,8 @@
   function voidMarkup(p) {
     var h = '<div class="vm-box void-path-box"><div class="vm-hd">'
       + '<button type="button" class="vm-back" data-veil-action="back">← ' + esc(tr('ui.veil.hub.back', '返回帷幕')) + '</button>'
-      + '<h2>' + esc(pathName(p)) + '</h2></div>'
+      + '<h2>' + esc(pathName(p)) + '</h2>'
+      + '<div class="vh-points void-path-points"><span>' + esc(tr('ui.veil.hub.points_balance', '')) + '</span><b>' + points().toFixed(2) + '</b></div></div>'
       + (voidPreviewMode ? '<div class="void-preview-banner">' + esc(tr('ui.veil.hub.preview.notice', '')) + '</div>' : '')
       + '<div class="void-path-body' + (voidPreviewMode ? ' is-preview' : '') + '">'
       + voidMapMarkup() + '<aside class="void-aside">' + voidExploreMarkup() + '</aside>'
@@ -650,6 +671,17 @@
     var region = root.document && id
       ? root.document.querySelector('[data-' + (voidPreviewMode ? 'void-preview-domain' : 'void-domain') + '="' + id + '"]') : null;
     if (region && region.focus) region.focus();
+  }
+  function pulseVoidSpace(map, event) {
+    if (!map || !event || !root.document) return;
+    var layer = map.querySelector('.space-pulse-layer');
+    if (!layer) return;
+    var bounds = map.getBoundingClientRect(), pulse = root.document.createElement('span');
+    pulse.className = 'space-pulse';
+    pulse.style.left = (event.clientX - bounds.left) + 'px';
+    pulse.style.top = (event.clientY - bounds.top) + 'px';
+    layer.appendChild(pulse);
+    (root.setTimeout || setTimeout)(function () { if (pulse.parentNode) pulse.parentNode.removeChild(pulse); }, 1400);
   }
 
   /* open() 保留原名（game.js 掀幕成功后调用）：现在等价于「切到帷幕页签」。 */
@@ -882,6 +914,12 @@
     if (voidDomain && view === 'vo') {
       var voidId = voidDomain.getAttribute('data-void-domain');
       if (voidDomainLv(voidId) > 0) inspectVoidDomain(voidId);
+      e.stopPropagation();
+      return;
+    }
+    var voidMap = t.closest('.void-map-canvas');
+    if (voidMap && view === 'vo' && !voidDialog) {
+      pulseVoidSpace(voidMap, e);
       e.stopPropagation();
       return;
     }

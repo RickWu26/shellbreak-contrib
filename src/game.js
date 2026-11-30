@@ -1667,16 +1667,23 @@
      *   破壳后 ERA10 是正文内容（发射场 → 戴森球 → 星图），离开一段同样要给离线收益；
      *   带 broken 门等于「破壳后切后台 = 白挂」。真正的暂停由各模块自判（削壳/钻机/星空槽）。
      *   同批拆掉的还有：主循环 while(1131)、广告时间银行、UI 刷新、自动存档、退出 flush。 */
-    if (S && loop._lastWall) {
-      var gap = (wall - loop._lastWall) / 1000;
+    if (loop.job && document && document.hidden && !loop._catchupHiddenAt)
+      loop._catchupHiddenAt = loop._lastWall || wall;
+    if (S) {
+      var gap = loop._lastWall ? Math.max(0, (wall - loop._lastWall) / 1000) : 0;
       /* 2026-10-24 分级离线：gap ≥ OFFLINE_MIN 都要补算（挂机收益一分不少），
        * 但 gap < OFFLINE_SETTLE_MIN（30min，用户拍板）时静默补算——
        * 回个消息、切窗几分钟不该被「离线结算三连」糊脸。 */
-      if (gap >= SB.CFG.OFFLINE_MIN && !loop.job && !acceleratedBackgroundAI) {
+      if (!loop.job && !acceleratedBackgroundAI
+          && (S.offlineCatchup || gap >= SB.CFG.OFFLINE_MIN)) {
         planCatchUp(S, gap, gap < OFFLINE_SETTLE_MIN);
+      } else if (loop.job && !acceleratedBackgroundAI && !loop._catchupHiddenAt
+          && gap >= SB.CFG.OFFLINE_MIN) {
+        /* 可见页被系统挂起时补入暂停间隙；普通 250ms 主循环间隔不会被重复记入队列。 */
+        extendCatchUpJob(loop.job, gap);
       }
     }
-    if (loop.job) drainCatchUp(CATCHUP_BUDGET);
+    if (loop.job && !(document && document.hidden)) drainCatchUp(CATCHUP_BUDGET);
     loop._lastWall = wall;
 
     /* 排行榜墙钟计时（wallT）：**真实流逝秒**，不吃游戏倍速。
@@ -1920,24 +1927,95 @@
    * 配合 economy.tick 内聚合缓存（globalMul/gatherMul 等每 tick 只算一次）+
    * tech.mul 按 techVer 记忆化（2026-10-13，省掉每 tick 12 次全表重扫），
    * 当前调用量及与 0.1 秒基准的差异由 sim/offline-fastforward.mjs 对照。 */
-  function planCatchUp(s, gap, silent) {
-    var cap = offlineCap(s);
-    var secs = Math.max(0, Math.min(gap, cap));   // 真实离线秒（已封顶）
-    if (secs <= 0) return;
-    var before = {}, k;
-    for (k in s.res) before[k] = s.res[k];
-    var adActive = !!(s.ad && s.ad.on && s.ad.ms > 0);  // 起点若双倍银行在线，整段按覆盖情况吃 2×
-    loop.job = {
-      s: s, left: secs, total: secs, secs: secs, cap: cap, adActive: adActive,
-      uncountedSecs: Math.max(0, gap - secs),
-      before: before, bPop: s.pop, bShell: s.shell,
-      bFam: s.famineDeaths, bFrost: s.frostDeaths,
-      /* 2026-11-03：破壳不再是补算终点，改成「记一笔」——
-       *   bBroke = 进入补算时是否已经破壳（已经破的老档不该再补播一次破壳动画）
-       *   brokeDuring = 本次补算期间是否破了壳（补算结束后据此补播动画与结果面板） */
-      bBroke: !!s.broken, brokeDuring: false,
-      silent: !!silent
+  function cloneOfflineTable(source) {
+    var copy = {}, key;
+    for (key in source) copy[key] = source[key];
+    return copy;
+  }
+  function captureCatchUp(j) {
+    return {
+      version: 1,
+      left: j.left, total: j.total, secs: j.secs, cap: j.cap,
+      uncountedSecs: j.uncountedSecs, before: cloneOfflineTable(j.before),
+      bPop: j.bPop, bShell: j.bShell, bFam: j.bFam, bFrost: j.bFrost,
+      bBroke: !!j.bBroke, brokeDuring: !!j.brokeDuring,
+      adActive: !!j.adActive, silent: !!j.silent, tp: j.tp || 0
     };
+  }
+  function extendCatchUpJob(j, gap) {
+    gap = Math.max(0, Number(gap) || 0);
+    if (!j || gap <= 0) return 0;
+    j.cap = Math.max(j.cap, offlineCap(j.s));
+    var accepted = Math.min(gap, Math.max(0, j.cap - j.left));
+    j.left += accepted;
+    j.total += accepted;
+    j.secs += accepted;
+    j.uncountedSecs += gap - accepted;
+    if (j.s.ad && j.s.ad.on && j.s.ad.ms > 0) j.adActive = true;
+    if (gap >= OFFLINE_SETTLE_MIN) j.silent = false;
+    if (!j.silent) showCatchUpModal(j);
+    if (j.total && !j.silent && SB.ui && SB.ui.render && SB.ui.render.setOfflineProgress)
+      SB.ui.render.setOfflineProgress((j.total - j.left) / j.total);
+    return accepted;
+  }
+  function showCatchUpModal(j) {
+    SB.ui.render.showOfflineModal({
+      title: gameText('game.offline.catchup.progress_label', null, '离线进度补算中…'),
+      body: '<div class="note">' + gameText('game.offline.catchup.modal_description', null,
+        '正在补算你离开期间的进度（食物 / 饿死 / 生育 / 削壳 / 祭坛都包含，长时段按分段方式近似推进）。') + '</div>' +
+            '<div class="note" style="margin-top:8px;color:var(--dim)">' + gameText('game.offline.modal.duration_summary', {
+              duration: fmtDur(j.secs), capNote: '', boostNote: ''
+            }, '离线时长 {duration}') + '</div>' +
+            (j.uncountedSecs > 0 ? '<div class="note">' + gameText('game.offline.catchup.cap_notice', {
+              capDuration: fmtDur(j.cap), uncountedDuration: fmtDur(j.uncountedSecs)
+            }, '补算有上限（{capDuration}），剩余 {uncountedDuration} 不计。') + '</div>' : '') +
+            (j.adActive ? '<div class="note is-boost">' + gameText('game.offline.settlement.ad_boost_applied', null,
+              '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。') + '</div>' : ''),
+      showProgress: true
+    });
+    if (j.total && SB.ui.render.setOfflineProgress)
+      SB.ui.render.setOfflineProgress((j.total - j.left) / j.total);
+  }
+  function planCatchUp(s, gap, silent) {
+    gap = Math.max(0, Number(gap) || 0);
+    var saved = s.offlineCatchup;
+    var cap = Math.max(offlineCap(s), saved && saved.cap || 0);
+    var adActive = !!(s.ad && s.ad.on && s.ad.ms > 0);
+    var secs, accepted, before, key;
+    if (saved) {
+      var left = Math.min(saved.left, cap);
+      accepted = Math.min(gap, Math.max(0, cap - left));
+      secs = saved.secs + accepted;
+      before = cloneOfflineTable(saved.before);
+      loop.job = {
+        s: s, left: left + accepted, total: saved.total + accepted, secs: secs, cap: cap,
+        adActive: saved.adActive || adActive,
+        uncountedSecs: saved.uncountedSecs + Math.max(0, gap - accepted),
+        before: before, bPop: saved.bPop, bShell: saved.bShell,
+        bFam: saved.bFam, bFrost: saved.bFrost,
+        bBroke: saved.bBroke, brokeDuring: saved.brokeDuring,
+        silent: saved.silent && gap < OFFLINE_SETTLE_MIN,
+        tp: saved.tp || 0
+      };
+    } else {
+      secs = Math.min(gap, cap);   // 真实离线秒（已封顶）
+      if (secs <= 0) return;
+      before = {};
+      for (key in s.res) before[key] = s.res[key];
+      loop.job = {
+        s: s, left: secs, total: secs, secs: secs, cap: cap, adActive: adActive,
+        uncountedSecs: Math.max(0, gap - secs),
+        before: before, bPop: s.pop, bShell: s.shell,
+        bFam: s.famineDeaths, bFrost: s.frostDeaths,
+        /* 2026-11-03：破壳不再是补算终点，改成「记一笔」——
+         *   bBroke = 进入补算时是否已经破壳（已经破的老档不该再补播一次破壳动画）
+         *   brokeDuring = 本次补算期间是否破了壳（补算结束后据此补播动画与结果面板） */
+        bBroke: !!s.broken, brokeDuring: false,
+        silent: !!silent, tp: 0
+      };
+    }
+    /* 状态、剩余待算秒数、时间戳必须一次写入；关闭游戏后从这个断点接续。 */
+    SB.state.saveRun(snapshot(s));
     /* 2026-10-24 分级离线（用户拍板 30min）：短暂离开走静默补算——不锁界面、不弹闸门。
      * gap < OFFLINE_SETTLE_MIN 时补算量只有几百毫秒（30min 游戏秒封顶，一帧无感），
      * 玩家回来直接接着玩；日志留一行备查，结算报告也不弹（短暂离开不需要汇报）。
@@ -1945,32 +2023,19 @@
      *    那是里程碑时刻，不是「离开汇报」。 */
     if (loop.job.silent) {
       log(gameText('game.offline.catchup.started_log', { duration: fmtDur(secs), boostNote: '' }, '离开 {duration}，正在后台补算…{boostNote}'));
-      if (adActive) log(gameText('game.offline.settlement.ad_boost_applied', null, '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。'));
-      if (secs < gap) log(gameText('game.offline.catchup.cap_notice', {
-        capDuration: fmtDur(cap), uncountedDuration: fmtDur(gap - secs)
+      if (loop.job.adActive) log(gameText('game.offline.settlement.ad_boost_applied', null, '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。'));
+      if (loop.job.uncountedSecs > 0) log(gameText('game.offline.catchup.cap_notice', {
+        capDuration: fmtDur(cap), uncountedDuration: fmtDur(loop.job.uncountedSecs)
       }, '补算有上限（{capDuration}），剩余 {uncountedDuration} 不计。'));
       return;
     }
     /* 离线闸门：补算期间锁住整个界面（#modal 全屏遮罩挡点击），不给确认按钮，
      * 强制等算完（用户 2026-09-29：「离线回来先算完才能操作」）。 */
-    SB.ui.render.showOfflineModal({
-      title: gameText('game.offline.catchup.progress_label', null, '离线进度补算中…'),
-      body: '<div class="note">' + gameText('game.offline.catchup.modal_description', null,
-        '正在补算你离开期间的进度（食物 / 饿死 / 生育 / 削壳 / 祭坛都包含，长时段按分段方式近似推进）。') + '</div>' +
-            '<div class="note" style="margin-top:8px;color:var(--dim)">' + gameText('game.offline.modal.duration_summary', {
-              duration: fmtDur(secs), capNote: '', boostNote: ''
-            }, '离线时长 {duration}') + '</div>' +
-            (secs < gap ? '<div class="note">' + gameText('game.offline.catchup.cap_notice', {
-              capDuration: fmtDur(cap), uncountedDuration: fmtDur(gap - secs)
-            }, '补算有上限（{capDuration}），剩余 {uncountedDuration} 不计。') + '</div>' : '') +
-            (adActive ? '<div class="note is-boost">' + gameText('game.offline.settlement.ad_boost_applied', null,
-              '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。') + '</div>' : ''),
-      showProgress: true
-    });
+    showCatchUpModal(loop.job);
     log(gameText('game.offline.catchup.started_log', { duration: fmtDur(secs), boostNote: '' }, '离开 {duration}，正在后台补算…{boostNote}'));
-    if (adActive) log(gameText('game.offline.settlement.ad_boost_applied', null, '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。'));
-    if (secs < gap) log(gameText('game.offline.catchup.cap_notice', {
-      capDuration: fmtDur(cap), uncountedDuration: fmtDur(gap - secs)
+    if (loop.job.adActive) log(gameText('game.offline.settlement.ad_boost_applied', null, '广告双倍加速在离线期间生效，覆盖时段已按 2× 结算。'));
+    if (loop.job.uncountedSecs > 0) log(gameText('game.offline.catchup.cap_notice', {
+      capDuration: fmtDur(cap), uncountedDuration: fmtDur(loop.job.uncountedSecs)
     }, '补算有上限（{capDuration}），剩余 {uncountedDuration} 不计。'));
   }
   /* 分段快进：稳定区间最多跨过一个 2 秒泵周期；事件跨越点提前切开。
@@ -2082,18 +2147,20 @@
   }
   function finishCatchUp(j) {
     loop.job = null;
+    j.s.offlineCatchup = null;
     if (SB.war && SB.war.drainInvasionReports) {
       var invasionMessages = SB.war.drainInvasionReports(j.s);
       for (var invasionMessageIndex = 0; invasionMessageIndex < invasionMessages.length; invasionMessageIndex++)
         log(invasionMessages[invasionMessageIndex]);
     }
+    /* 先持久化已完成状态并清空断点，再显示结果，避免结算后重载重复发放。 */
+    SB.state.saveRun(snapshot(j.s));
     var breakReport = null;
     /* 2026-11-03：只认「本次补算期间破的壳」（j.brokeDuring）。
      * 原判据看的是当前状态（broken && shellOpened && !breakSettled），在新流程下
      * 「破壳后一直不结算」恒为真 ⇒ 每次离线回来都重播一遍破壳动画。 */
     if (j.brokeDuring) {
-      /* 破壳事件先落盘，避免动画期间被杀丢掉挑战判定与 seal。 */
-      SB.state.saveRun(snapshot(j.s));
+      /* 上面的完成快照已包含挑战判定与 seal，动画期间被杀也不会重放补算。 */
       renderAll();
       breakReport = SB.prestige.breakReport(j.s);
       if (!SB.prestige.qualified(j.s)) { breakReport.tidePoints = 0; breakReport.locked = true; }
@@ -2269,6 +2336,8 @@
   function snapshot(s) {
     var o = {}, k;
     for (k in s) if (TEMP_KEYS.indexOf(k) < 0) o[k] = s[k];
+    o.offlineCatchup = loop.job && loop.job.s === s
+      ? captureCatchUp(loop.job) : (s.offlineCatchup || null);
     o._ts = Date.now();   // 离线补算的墙钟真值，随存档一起落盘
     return o;
   }
@@ -2285,6 +2354,53 @@
       if (SB.store && SB.store.nextNativeRevision) run._saveSeq = SB.store.nextNativeRevision();
     } catch (e) {}
     return run;
+  }
+  function reloadAfterImportedSave(oldMetaRaw, oldRunRaw) {
+    var xhsStorage = root.shellbreakXhsStorage;
+    if (!xhsStorage) {
+      suppressExitSave = true;
+      root.location.reload();
+      return true;
+    }
+    if (!xhsStorage.isAvailable || !xhsStorage.isAvailable())
+      throw gameError('save.xhs_storage.unavailable', null, '');
+
+    var keys = [CFG.SAVE_KEY, CFG.RUN_KEY, CFG.SAVE_BACKUP_KEY, CFG.RUN_BACKUP_KEY];
+    function restoreCurrentPair() {
+      if (!root.localStorage) return false;
+      try {
+        if (oldMetaRaw === null) root.localStorage.removeItem(CFG.SAVE_KEY);
+        else root.localStorage.setItem(CFG.SAVE_KEY, oldMetaRaw);
+        if (oldRunRaw === null) root.localStorage.removeItem(CFG.RUN_KEY);
+        else root.localStorage.setItem(CFG.RUN_KEY, oldRunRaw);
+        return true;
+      } catch (e) { return false; }
+    }
+    function failWithoutReload(key) {
+      restoreCurrentPair();
+      var rollback;
+      try { rollback = xhsStorage.flushAndVerify(keys); } catch (e) { rollback = Promise.resolve(null); }
+      return Promise.resolve(rollback).then(function () {
+        throw gameError(key, null, '');
+      }, function () {
+        throw gameError(key, null, '');
+      });
+    }
+
+    var pending;
+    try { pending = xhsStorage.flushAndVerify(keys); }
+    catch (e) { return failWithoutReload('save.xhs_storage.write_failed'); }
+    return Promise.resolve(pending).then(function (result) {
+      if (!result || !result.ok) {
+        return failWithoutReload(result && result.unavailable
+          ? 'save.xhs_storage.unavailable' : 'save.xhs_storage.write_failed');
+      }
+      suppressExitSave = true;
+      root.location.reload();
+      return true;
+    }, function () {
+      return failWithoutReload('save.xhs_storage.write_failed');
+    });
   }
   function installImportedSave(bundle) {
     if (!bundle || bundle.format !== 'shellbreak-save' || bundle.version !== 1 || !bundle.save)
@@ -2316,6 +2432,9 @@
     } catch (readError) {
       throw gameError('save.import.error.local_storage_unavailable.restore', null, '本机存储不可用，未恢复。');
     }
+    var xhsStorage = root.shellbreakXhsStorage;
+    if (xhsStorage && (!xhsStorage.isAvailable || !xhsStorage.isAvailable()))
+      throw gameError('save.xhs_storage.unavailable', null, '');
     try {
       /* 必须先备份两份旧值；任一备份失败时不动主存档。 */
       if (oldMetaRaw !== null) root.localStorage.setItem(CFG.SAVE_BACKUP_KEY, oldMetaRaw);
@@ -2385,9 +2504,7 @@
           '导入已落 localStorage，原生同步落盘未确认（已排队异步 + 键值镜像）') }, true); } catch (e3) {}
       }
     }
-    suppressExitSave = true;
-    root.location.reload();
-    return true;
+    return reloadAfterImportedSave(oldMetaRaw, oldRunRaw);
   }
 
   /* 就地接管一份外部存档（2026-10-28 P0，云端救援专用）。
@@ -2460,6 +2577,9 @@
     } catch (readError) {
       throw gameError('save.import.error.local_storage_unavailable.restore', null, '本机存储不可用，未恢复。');
     }
+    var xhsStorage = root.shellbreakXhsStorage;
+    if (xhsStorage && (!xhsStorage.isAvailable || !xhsStorage.isAvailable()))
+      throw gameError('save.xhs_storage.unavailable', null, '');
     try {
       if (oldMetaRaw !== null) root.localStorage.setItem(CFG.SAVE_BACKUP_KEY, oldMetaRaw);
       if (oldRunRaw !== null) root.localStorage.setItem(CFG.RUN_BACKUP_KEY, oldRunRaw);
@@ -2502,9 +2622,7 @@
       if (!autoCloudSaved && SB.store.removeAutoCloudSave)
         SB.store.removeAutoCloudSave();
     }
-    suppressExitSave = true;
-    root.location.reload();
-    return true;
+    return reloadAfterImportedSave(oldMetaRaw, oldRunRaw);
   }
 
   /* boot 拆两段（2026-10-27，多后端存档）：decideRun() 只负责「本局从哪来」，
@@ -2704,6 +2822,7 @@
   }
 
   var gateEl = null, gateTimer = null, gateSkipBtn = null, gateStartAt = 0, gateDone = true;
+  var xhsStorageGatePassed = false, xhsStorageGateWaiting = false;
   function gateRender(waited) {
     try {
       if (!document || !document.body) return;
@@ -2794,6 +2913,25 @@
   }
 
   function boot() {
+    /* 小红书的 Storage API 是异步的。先等宿主旧档回填到 localStorage facade，
+     * 再决定续档或开新档；否则慢回来的云端本机键会被刚生成的新档压住。 */
+    var xhsStorage = root.shellbreakXhsStorage;
+    if (!xhsStorageGatePassed && xhsStorage && xhsStorage.ready
+        && typeof xhsStorage.ready.then === 'function') {
+      if (xhsStorageGateWaiting) return;
+      xhsStorageGateWaiting = true;
+      Promise.resolve(xhsStorage.ready).then(function () {
+        xhsStorageGatePassed = true;
+        xhsStorageGateWaiting = false;
+        boot();
+      }, function () {
+        xhsStorageGatePassed = true;
+        xhsStorageGateWaiting = false;
+        boot();
+      });
+      return;
+    }
+    xhsStorageGatePassed = true;
     /* 诊断记录（2026-10-29）：读上一次会话留下的那份，并把「启动次数 +1」记下来。
      * ⚠️ 必须在 decideRun 之前读 —— 它同时是「这台设备玩过」的唯一证据（存档可能被清）。 */
     if (SB.store && SB.store.diagLoad) {
@@ -3318,8 +3456,27 @@
       /* A 项省电：切后台/锁屏时给 <html> 打 vis-hidden，CSS 据此暂停所有 infinite 动画
        * （atmosphere-drift / p0-tide 等），GPU 合成线程随之 idle，不再空转发热。 */
       if (document.documentElement) document.documentElement.classList.toggle('vis-hidden', !!document.hidden);
-      if (document.hidden) flushOnExit();
-      if (!document.hidden) markActive();   /* 回前台重开挂机计时器，否则 idle 永不再触发 */
+      if (document.hidden) {
+        /* 读档后若在首个主循环前就切后台，先恢复已有断点并认领到隐藏时刻。 */
+        if (S && !loop.job && S.offlineCatchup) {
+          var hiddenAt = Date.now();
+          var preHideGap = loop._lastWall ? Math.max(0, (hiddenAt - loop._lastWall) / 1000) : 0;
+          planCatchUp(S, preHideGap, preHideGap < OFFLINE_SETTLE_MIN);
+          loop._lastWall = hiddenAt;
+        }
+        if (loop.job && !loop._catchupHiddenAt) loop._catchupHiddenAt = Date.now();
+        flushOnExit();
+      }
+      if (!document.hidden) {
+        if (loop.job && loop._catchupHiddenAt) {
+          var resumedAt = Date.now();
+          extendCatchUpJob(loop.job, Math.max(0, (resumedAt - loop._catchupHiddenAt) / 1000));
+          loop._catchupHiddenAt = 0;
+          loop._lastWall = resumedAt;
+          SB.state.saveRun(snapshot(S));
+        } else loop._catchupHiddenAt = 0;
+        markActive();   /* 回前台重开挂机计时器，否则 idle 永不再触发 */
+      }
       syncMotion();
     });
     /* 初始态同步一次（极端情况：页面在 hidden 状态下完成首次渲染）。 */

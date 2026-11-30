@@ -505,6 +505,19 @@ function clickJob(job, d) {
   return s.jobs[job] !== before;
 }
 function tabOn(k) {
+  /* ⚠️ 2026-11-29 修：页签的点击处理器绑在 `.tab` 节点**自己的 onclick** 上
+   *    （render.js 的 initTabs：`tabs[i].onclick = ...`），不在 document 的 click 委托里。
+   *    原实现只遍历 doc._ev['click'] —— 那里只有 hover-info 那两个监听器 ⇒ 这个 helper
+   *    一直是**空操作**，此前的绿全靠 renderAll() 顺带把所有 pane 都画一遍蒙对。
+   *    「隐藏页签不重绘」（render.js:1950）上线后这层蒙对失效，必须真的走 setTab。
+   *    注意门禁：被锁页签的 onclick 会 return，tabOn 对它们仍然无效（那是正确行为）。 */
+  const tabs = doc.querySelectorAll('.tab');
+  for (const t of tabs) {
+    if (t.dataset.tab === k) {
+      if (typeof t.onclick === 'function') { t.onclick(); return; }
+      break;
+    }
+  }
   for (const fn of doc._ev['click'] || []) fn({ target: { dataset: { tab: k } } });
 }
 
@@ -2687,6 +2700,10 @@ check('首次轮回后 setTab(achievements) 可进入（pane-achievements 不再
  * ⚠️ 断言必须在**活着的这一局**上 render（pane 画的是 SB.game.run()），跑完还原 lvl/seen。 */
 {
   const sVc = SB.game.run();
+  /* ⚠️ 2026-11-29：render.js 上线「隐藏页签不重绘」后，非当前页签的 pane 不再重建。
+   *    本段读的是 pane-village-body 的 innerHTML，所以必须先把巢穴页切成可见
+   *    （等价「玩家正看着这一页」），否则读到的全是上一趟的旧内容。 */
+  tabOn('village');
   const lvBak = Object.assign({}, sVc.lvl), seenBak = Object.assign({}, sVc.seen);
   sVc.lvl.nest = 1; sVc.lvl.kelp = 1;    // core / food 各露一座
   if (!SB.ui.render.buildingIconsShown()) SB.ui.render.toggleBuildingIcons();

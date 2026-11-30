@@ -360,6 +360,11 @@ console.log('\n=== 工坊：青铜工具 ===');
   SB.game.setTab('workshop');
   check('没建工坊时进不去（灰页签就是点不动，不是装饰）',
     SB.game.getTab() !== 'workshop', 'tab=' + SB.game.getTab());
+  /* ⚠️ 2026-11-29：render.js 上线「隐藏页签不重绘」后，灰着的工坊页永远不会被重建，
+   * 这条读到的会是上一趟的旧 DOM。门禁本身由**上面那条断言**单独钉着，这里不放松它，
+   * 只是把 pane 的 hidden 摘掉再画一次——等价于「这块面板真被画出来时是什么样」。 */
+  const wkPane = doc.getElementById('pane-workshop');
+  if (wkPane && wkPane.classList) { wkPane.classList.remove('hidden'); SB.ui.render.renderPanes(); }
   check('没建工坊时面板写着「尚未建成」，不给玩家一块空白',
     /尚未建成/.test(doc.getElementById('pane-workshop').innerHTML));
 

@@ -108,7 +108,8 @@
     try {
       el = new A();
       el.loop = false;                 // ⚠️ shuffle 靠 ended；loop=true 时 ended 不触发
-      el.preload = 'auto';
+      /* 初始化只预建当前曲目；浏览器等到有效手势播放时再取音频数据。 */
+      el.preload = gestureReady ? 'auto' : 'none';
       el.volume = 0;
       // 资源加载失败（404 / 格式不支持）只静默标记，不让它抛到主循环
       el.addEventListener('error', function () { el._failed = true; });

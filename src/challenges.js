@@ -454,6 +454,78 @@
       }, '已解除「' + d.name + '」的限制，本局按正常规则继续（之后无法再打开）。'));
     return true;
   }
+  /* 主动结束飞升挑战（2026-11-29 用户反馈「太牢了想结束，结果得打完才行」）。
+   * 根因不是「打不完就锁死」，而是飞升挑战的 meta.activeAscensionChallenge 故意跨周目续接
+   * （game.js startRun 第 315 行自动装回新局），唯一自动清账点是真掀幕 —— 重开本周目也甩不掉。
+   * ⚠️ 与 release() 的区别：release 只撤限制、成绩仍定格，且只给破壳型五项用；
+   *    abandon 是整项挑战作废，清 meta 账本，换局不会复活。
+   * 口径（用户拍板）：只对 ascension:true 且进行中的挑战开放；留在本局继续玩；
+   *    不发奖、不上榜、不消耗档位（与页脚既有规则一致）；清完 active() 立刻返回 null。
+   * ⚠️ 轮回挑战不开这颗按钮：它们的账本只在本局，重开本周目就能出来（见卡片页脚）。 */
+  function abandonable(s) {
+    var a = s && s.challenge, d = a && BY_ID[a.id];
+    return !!(d && d.ascension && !s.challengeDone && active(s));
+  }
+  function abandon(s, meta) {
+    s = s || (SB.game && SB.game.run ? SB.game.run() : null);
+    meta = meta || (SB.game && SB.game.meta ? SB.game.meta() : null);
+    var a = s && s.challenge, d = a && BY_ID[a.id];
+    if (!abandonable(s)) return false;
+    var tier = normalizeTierIndex(d, a.tier), t = tierAt(d, tier);
+    /* 副作用回滚只处理「开局写进本局」的两处，动态限制（全产出、仓储、幸福度等）都读
+     * active()，清掉 s.challenge 后自然消失，不需要也不会去改其它状态。
+     * ① 壳厚：applyShellTarget 把 iceShell/shell 放到 ×5/×10/×20。必须先量旧目标，
+     *    清挑战后 shellTarget() 才回落，再按新/旧比例缩回 —— 保留玩家已削掉的百分比，
+     *    不回满壳（白送进度）、也不留着放大后的壳（挑战结束限制还在）。 */
+    var shellScaled = (a.id === 'eternity_moment' || a.id === 'veil_eternity_moment');
+    var oldTarget = shellScaled ? shellTarget(s) : 0;
+    /* ② 失能逆时屋：startRun 在 explicitChallengeStart 时注入 disabledChronoHouses，
+     *    这里从 disabledCount 扣回。已激活的部分留在 reactivatedCount —— 玩家付过激活
+     *    资源，不夺走；clamp 到 0 保证携带自己的屋子时也不会算错。 */
+    var injectedChrono = a.id === 'veil_temporal_pincer' && t
+      ? Math.max(0, Math.floor(Number(t.disabledChronoHouses) || 0)) : 0;
+    s.challenge = null;
+    s.challengeDone = false;
+    s.challengeOutcome = null;
+    s.challengeSeal = null;
+    s.challengeReleased = false;
+    /* meta 只存「当前唯一」的飞升挑战账本（game.js startRun 的续接读点）。
+     * 无条件清：若账本因老档迁移与本局 id 分叉，留着它换局又会装回一个不存在的挑战。 */
+    if (meta) meta.activeAscensionChallenge = null;
+    if (shellScaled) {
+      var newTarget = shellTarget(s);
+      var remain = Math.max(0, Number(s.shell) || 0);
+      s.iceShell = newTarget;
+      s.shell = oldTarget > 0 ? Math.max(0, Math.round(remain * newTarget / oldTarget)) : newTarget;
+    }
+    if (injectedChrono > 0 && s.chrono)
+      s.chrono.disabledCount = Math.max(0, Math.floor(Number(s.chrono.disabledCount) || 0) - injectedChrono);
+    if (SB.state && SB.state.saveMeta) SB.state.saveMeta(meta);
+    if (SB.state && SB.state.saveRun) SB.state.saveRun(s);
+    if (SB.game && SB.game.log)
+      SB.game.log(challengeTr('challenge.abandon.log', {
+        challengeName: challengeDisplayText(d, 'name', tier)
+      }, '已结束「' + d.name + '」挑战：不发奖、不消耗档位，本局进度保留。'));
+    return true;
+  }
+  /* 二次确认：不可逆，但明确说明「不发奖 / 不消耗档位 / 本局保留 / 换局不复活」。
+   * 与 prepareStart 同源走 confirmPanel，不给裸 onclick —— 免得误点直接清账。 */
+  function prepareAbandon(id) {
+    var s = SB.game && SB.game.run ? SB.game.run() : null;
+    var d = BY_ID[id];
+    if (!d || !abandonable(s)) return false;
+    var tier = normalizeTierIndex(d, s.challenge.tier);
+    var challengeName = challengeDisplayText(d, 'name', tier);
+    SB.ui.render.confirmPanel({
+      title: challengeTr('ui.challenge.abandon.confirm.title', {}, '结束本次挑战？'),
+      body: '<div class="warnbox">' + challengeTr('ui.challenge.abandon.confirm.body', {
+        challengeName: challengeName
+      }, '「' + challengeName + '」将从本局移除，限制立即解除，可马上开启另一项挑战。<br>不会发放奖励、不会消耗档位、不会提交排行榜；当前局的资源、建筑与科技全部保留。<br>此操作不可逆，换周目也不会恢复。') + '</div>',
+      ok: challengeTr('ui.challenge.abandon.confirm.button', {}, '结束挑战'),
+      onOk: function () { abandon(); }
+    });
+    return true;
+  }
   function activeTier(s) {
     var a = active(s), d = a && BY_ID[a.id];
     return a && d ? tierAt(d, a.tier) : null;
@@ -1179,6 +1251,7 @@
     oneWayRebirthCount: oneWayRebirthCount, onQualifiedRebirth: onQualifiedRebirth,
     resolveRun: resolveRun, rewardFor: rewardFor, goalMet: goalMet, evaluate: evaluate,
     seal: seal, sealRun: sealRun, release: release,
+    abandonable: abandonable, abandon: abandon, prepareAbandon: prepareAbandon,
     entered: function (s, id) { return !!(s && s.challenge && s.challenge.id === id); }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

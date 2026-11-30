@@ -7,6 +7,8 @@
   var parts = SB.ui.renderParts || (SB.ui.renderParts = {});
   var selectedBody = 'europa';
   var starMapView = 'phase1';
+  var starMapRequestedActive = false, starMapInViewport = false;
+  var observedStarMapFrame = null, starMapObserver = null, lastSentStarMapActive = null;
   var BODY_BUILDINGS = {
     europa: ['satellite', 'spacestation'],
     rhea: ['rheamine'],
@@ -137,12 +139,50 @@
   }
   if (root.addEventListener) root.addEventListener('message', onStarMapMessage);
 
+  function syncStarMapFrameActive() {
+    var iframe = observedStarMapFrame;
+    if (!iframe || !iframe.contentWindow || !iframe.contentWindow.postMessage) return;
+    var active = !!(starMapRequestedActive && starMapInViewport && !(root.document && root.document.hidden));
+    if (active === lastSentStarMapActive) return;
+    lastSentStarMapActive = active;
+    iframe.contentWindow.postMessage({ type: 'sb-star-map-active', active: active }, '*');
+  }
+
+  function observeStarMapFrame() {
+    var iframe = root.document && root.document.querySelector('#pane-star-map iframe.starmap-frame');
+    if (!iframe) return;
+    if (iframe !== observedStarMapFrame) {
+      if (starMapObserver) { starMapObserver.disconnect(); starMapObserver = null; }
+      observedStarMapFrame = iframe;
+      lastSentStarMapActive = null;
+      var hasObserver = typeof root.IntersectionObserver === 'function';
+      starMapInViewport = !hasObserver;
+      if (iframe.addEventListener && !iframe.__sbStarMapLoadBound) {
+        iframe.__sbStarMapLoadBound = true;
+        iframe.addEventListener('load', function () {
+          lastSentStarMapActive = null;
+          syncStarMapFrameActive();
+        });
+      }
+      if (hasObserver) {
+        starMapObserver = new root.IntersectionObserver(function (entries) {
+          var entry = entries && entries[0];
+          if (!entry || entry.target !== observedStarMapFrame) return;
+          starMapInViewport = !!entry.isIntersecting;
+          syncStarMapFrameActive();
+        }, { threshold: 0 });
+        starMapObserver.observe(iframe);
+      }
+    }
+    syncStarMapFrameActive();
+  }
+
   function paneStarMap() {
     var s = SB.game && SB.game.run ? SB.game.run() : null;
     if (!s || !(s.shellOpened || s.breakSettled) || s.shell > 0)
       return '<div class="note">' + escapeHtml(tr('ui.star_map.locked_hint')) + '</div>';
     return '<div class="starmap-frame-wrap">' +
-      '<iframe class="starmap-frame" sandbox="allow-scripts" ' +
+      '<iframe class="starmap-frame" loading="lazy" sandbox="allow-scripts" ' +
       'src="src/ui/star-map-frame.html?v=11" title="' + escapeHtml(tr('ui.star_map.frame.title')) + '" ' +
       'style="width:100%;height:780px;border:0;border-radius:12px;background:#07111d"></iframe></div>' +
       '<div id="star-map-buildings" class="star-map-buildings"></div>';
@@ -152,8 +192,7 @@
   parts.refreshStarMapBuildings = renderSelectedBody;
   /* 切页签/切前后台时通知 iframe 停或启动画。只发 UI 信号，不碰任何局内或局外状态。 */
   parts.setStarMapActive = function (on) {
-    var iframe = root.document && root.document.querySelector('#pane-star-map iframe.starmap-frame');
-    if (!iframe || !iframe.contentWindow || !iframe.contentWindow.postMessage) return;
-    iframe.contentWindow.postMessage({ type: 'sb-star-map-active', active: !!on }, '*');
+    starMapRequestedActive = !!on;
+    observeStarMapFrame();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

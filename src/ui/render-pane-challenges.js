@@ -522,9 +522,20 @@
           }, '破壳星屑结算收益 −' + Math.round(td.cap * 100) + '%') :
           d.id === 'veil_cramped' ? tr('ui.challenge.tier_rule.veil_cramped', {
             storagePenaltyPercent: Math.round(td.cap * 100)
-          }, '仓储上限 −' + Math.round(td.cap * 100) + '%') : tr('ui.challenge.tier_rule.production_penalty', {
+          }, '仓储上限 −' + Math.round(td.cap * 100) + '%') :
+          /* ⚠️ 2026-11-30 同源第三例（玩家截图「本轮全产出 -NaN%」）：
+           *    veil_temporal_pincer 的档位字段是 disabledChronoHouses / populationBuildingSurcharge，
+           *    **没有 cap**。缺分支时落到 production_penalty 模板，td.cap === undefined ⇒
+           *    Math.round(undefined * 100) = NaN ⇒ 面板印「本轮全产出 −NaN%」。
+           *    同时把兜底改成「cap 非有限数值就不输出」，避免第四个新挑战再犯同样的错。 */
+          d.id === 'veil_temporal_pincer' ? tr('ui.challenge.tier_rule.veil_temporal_pincer', {
+            disabledChronoHouses: td.disabledChronoHouses,
+            populationSurchargePercent: Math.round(td.populationBuildingSurcharge * 100)
+          }, '开局 ' + td.disabledChronoHouses + ' 座失能逆时屋 · 人口上限建筑消耗 +' +
+            Math.round(td.populationBuildingSurcharge * 100) + '%') :
+          (typeof td.cap === 'number' && isFinite(td.cap)) ? tr('ui.challenge.tier_rule.production_penalty', {
             productionPenaltyPercent: Math.round(td.cap * 100)
-          }, '');
+          }, '') : '';
           var tierLabel = definitionText(d, 'tierLabel', ti);
           var medalNumber = d.infiniteTiers ? tierNumberText(ti + 1) : ['Ⅰ', 'Ⅱ', 'Ⅲ'][ti];
           var tierHTML = '<div class="challenge-tier' + (ti < done ? ' done' : tierActive ? (activeTimedOut ? ' active failed' : ' active') : ti === done && !blocked && !exhausted ? ' next' : '') + '">' +
@@ -563,8 +574,14 @@
                 tr('ui.challenge.run.reward_on_completion', {}, '本轮限制生效中。通关后领取当前档奖励。');
           var activeButton = activeTimedOut ? challengeStatus('tier_timed_out') :
             active.replay === true ? challengeStatus('replay_in_progress') : challengeStatus('challenge_in_progress');
+          /* 飞升挑战的账本跨周目续接，重开本周目也甩不掉（game.js startRun 自动装回），
+           * 所以进行中的飞升挑战卡额外给一颗「结束本次挑战」。轮回挑战的账本只在本局，
+           * 重开即可脱身，不开这颗按钮 —— 见页脚的既有说明。 */
+          var abandonButton = d.ascension
+            ? '<button class="btn challenge-abandon" type="button" data-challenge-abandon="' + d.id + '">' +
+              tr('ui.challenge.action.abandon', {}, '结束本次挑战') + '</button>' : '';
           h += '<footer class="challenge-card-foot"><span>' + activeFoot +
-            '</span><button class="btn" disabled>' + activeButton + '</button></footer>';
+            '</span><button class="btn" disabled>' + activeButton + '</button>' + abandonButton + '</footer>';
         }
       } else if (gateBlocked) {
         /* 门禁与 canStart 同源：按钮不给 data-challenge-start，委托永远不会触发 begin()。

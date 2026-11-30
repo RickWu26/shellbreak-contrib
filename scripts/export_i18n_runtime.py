@@ -40,7 +40,7 @@ ACTIVE_TEXT_STATUSES = {"已校对", "待校对", "草稿", "待翻译"}
 SOURCE_KEY_CALL_PATTERNS = (
     re.compile(
         r"\b(?:SB\.i18n\.t|tr|text|gameText|achvText|challengeTr|translate)"
-        r"\s*\(\s*['\"]([a-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)['\"]"
+        r"\s*\(\s*['\"]([a-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)['\"](?!\s*\+)"
     ),
     re.compile(
         r"\bdata-i18n(?:-[a-z-]+)?\s*=\s*['\"]"

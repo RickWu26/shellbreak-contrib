@@ -160,12 +160,29 @@ export function run({ SB, check }) {
     check('真实 DOM：按钮写「兑换 ×10」而非单笔「兑换」',
       (html.match(/兑换 ×10/g) || []).length === 2,
       'count=' + (html.match(/兑换 ×10/g) || []).length);
+
+    /* 轮回商店顶栏快捷兑换（2026-11-30）：只上屏入口，不复制换算规则。
+     * 用同一份档位/汇率断言按钮文案写的是「本批实际成交」，防止 ×100 / 全部档误读。 */
+    const metaHtml = R.paneMeta();
+    check('轮回商店顶栏：快捷兑换挂在吸附条上，方向与档位沿用同一批 data-*',
+      metaHtml.indexOf('meta-tide-bar has-exchange') >= 0 &&
+      metaHtml.indexOf('class="meta-quick-exchange"') >= 0 &&
+      metaHtml.indexOf('data-exchange-step="1"') >= 0 &&
+      metaHtml.indexOf('data-star-exchange="tide-to-stardust"') >= 0 &&
+      metaHtml.indexOf('data-star-exchange="stardust-to-tide"') >= 0);
+    check('轮回商店顶栏：×10 档按钮写本批实际成交（100点→10屑 / 10屑→100点）',
+      metaHtml.indexOf('>100 轮回点 → 10 星屑</button>') >= 0 &&
+      metaHtml.indexOf('>10 星屑 → 100 轮回点</button>') >= 0,
+      'hint=' + (metaHtml.match(/轮回点 → [^<]*/) || [])[0]);
+
     reset({ tide: 0, stardust: 0 });
     const html0 = R.paneStarDome();
     check('真实 DOM：余额为 0 时两按钮 disabled 且带「余额不足」提示',
       (html0.match(/disabled title="余额不足，无法兑换"/g) || []).length === 2 &&
       (html0.match(/兑换 ×0/g) || []).length === 2,
       'disabled=' + (html0.match(/disabled title="余额不足，无法兑换"/g) || []).length);
+    check('轮回商店顶栏：余额为 0 时两按钮同样置灰（与星屑商店口径一致）',
+      (R.paneMeta().match(/disabled title="余额不足，无法兑换"/g) || []).length === 2);
     backToStepOne();
   } finally {
     /* 逐项还原：账本、汇率、落盘函数、步长视图态。 */

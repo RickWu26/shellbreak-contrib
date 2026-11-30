@@ -6,7 +6,7 @@
   'use strict';
   var SB = root.SB || (root.SB = {});
   var sceneA = null, sceneB = null;
-  var currentEra = 0, frameIndex = 0, timer = 0, active = null;
+  var currentEra = 0, frameIndex = 0, timer = 0, preloadTimer = 0, active = null;
   var INTERVAL = 5200;
   var frames = {};
 
@@ -53,15 +53,33 @@
       root.clearInterval(timer);
       timer = 0;
     }
+    if (preloadTimer) {
+      root.clearTimeout(preloadTimer);
+      preloadTimer = 0;
+    }
+  }
+
+  function scheduleNextPreload() {
+    if (!root.Image || reduced() || document.hidden || !root.setTimeout) return;
+    var list = frames[currentEra];
+    if (!list || list.length < 2) return;
+    if (preloadTimer) root.clearTimeout(preloadTimer);
+    preloadTimer = root.setTimeout(function () {
+      preloadTimer = 0;
+      var current = frames[currentEra];
+      if (current && current.length > 1) preload([current[(frameIndex + 1) % current.length]]);
+    }, Math.max(0, INTERVAL - 1000));
   }
 
   function startTimer() {
     stopTimer();
     if (reduced() || document.hidden) return;
+    scheduleNextPreload();
     timer = root.setInterval(function () {
       if (!frames[currentEra] || frames[currentEra].length < 2) return;
       frameIndex = (frameIndex + 1) % frames[currentEra].length;
       setScene(frames[currentEra][frameIndex], false);
+      scheduleNextPreload();
     }, INTERVAL);
   }
 
@@ -71,7 +89,6 @@
     currentEra = frames[era] ? era : 5;
     frameIndex = 0;
     var list = frames[currentEra];
-    preload(list);
     document.body.setAttribute('data-bg-era', String(era));
     setScene(list[0], !active);
     startTimer();

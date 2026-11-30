@@ -2182,6 +2182,10 @@ console.log('\n=== 市政 ===');
     'culture=' + adopt.res.culture + ' 收费=' + (_topC / 5));
 
   SB.ui.render.setCivicView('tree');
+  /* ⚠️ 2026-11-29：render.js 上线「隐藏页签不重绘」（node.classList.contains('hidden')
+   *    就 continue）。本段前面切去过 company 页，pane-civic 此时带 hidden，直接
+   *    render() 不会重建它 ⇒ 读到的是旧内容。先真的切回市政页。 */
+  SB.game.setTab('civic');
   SB.game.markDirty(); SB.game.render();
   const civicPane = g('pane-civic');
   check('市政页输出的是横卷容器（.techscroll + .technode），不是缩进列表',

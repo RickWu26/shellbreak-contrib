@@ -166,6 +166,8 @@
   function paintHappy(s) {
     var marker = root.document.getElementById('happyMarker');
     if (!marker || !s || !SB.economy.happyLedger) return;
+    var villagePane = marker.closest ? marker.closest('#pane-village') : null;
+    if (villagePane && villagePane.classList && villagePane.classList.contains('hidden')) return;
     var L = SB.economy.happyLedger(s);
     /* ⚠️ 与 happyPanelHTML 同一条门控：比例尺上限 = 门控表末档 lo（大众传媒未拥有时 = 3）。
      *   两处若不同源，重建面板与逐 tick 刷标记就会各画各的。 */
@@ -243,6 +245,8 @@
     var eco = SB.economy || {};
     for (var i = 0; i < els.length; i++) {
       var el = els[i], key, need, txt;
+      var pane = el.closest ? el.closest('#pane-village, #pane-wonder') : null;
+      if (pane && pane.classList && pane.classList.contains('hidden')) continue;
       key = el.getAttribute('data-live-cost');
       if (key) {
         need = Number(el.getAttribute('data-live-need'));
