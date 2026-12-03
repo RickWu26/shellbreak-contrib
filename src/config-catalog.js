@@ -220,6 +220,9 @@
     { id: 'starInfinite', name: '轮回共鸣', desc: '轮回商店无限等级商品的每级效果 +100%；可重复强化', kind: 'infinite', layer: 4, nest: 'starFolk3', n: Infinity, cost: 8, scale: 1.5, apply: { starInfinite: 1 } },
     { id: 'starModuleHousing', name: '模块住房', desc: '每级廉租社区额外提供 +1 人口上限', kind: 'housing', layer: 3, nest: 'starFolk2', n: 1, cost: 5, apply: { starModuleHousing: 1 } },
     { id: 'starFoldableStructure', name: '可折叠结构', desc: '每级机器人充能站额外维持 +1 机器人，并额外消耗 2 热液能/秒', kind: 'robot', layer: 4, nest: 'starModuleHousing', n: 1, cost: 5, apply: { starFoldableStructure: 1 } },
+    /* 传承重抽（2026-12-03）：根节点，无前置。效果不在 apply 里，由 heritage.pushDraft
+     * 直接读 meta.starPerks.starHeritageReroll ⇒ 每次**发新榜** +1 重抽次数（重抽不自增）。 */
+    { id: 'starHeritageReroll', name: '重抽印记', desc: '每次获得传承抽卡时，重抽次数 +1（重抽本身不触发）', kind: 'civilization', layer: 4, n: 1, cost: 50 },
 
     { id: 'starStardustReturn1', name: '星尘回流 I', desc: '轮回结算星屑收益 +5%', kind: 'stardust', layer: 1, n: 1, cost: 8, apply: { starStardustYield: 0.05 } },
     { id: 'starStardustReturn2', name: '星尘回流 II', desc: '轮回结算星屑收益再 +5%（累计 +10%）', kind: 'stardust', layer: 2, nest: 'starStardustReturn1', n: 1, cost: 16, apply: { starStardustYield: 0.05 } },

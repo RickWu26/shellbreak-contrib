@@ -90,6 +90,10 @@
        * 同样跨周目保留、按本地日期重置；脏值由 game.adVeilState() 运行时兜底。
        * ⚠️ 飞升点本身存在 meta.veil.points（未掀幕为 null），这里只存「今天看了几次」。 */
       adVeil: { date: '', count: 0 },
+      /* 传承重抽次数（2026-12-03）：初始 0，看广告 +3、星屑节点在每次发新榜时 +1，
+       * 重抽一次消耗 1。跨普通轮回保留（住 meta），飞升掀幕由 prestige.doAscend 清零。
+       * ⚠️ 旧档无此键 ⇒ normalizeMeta 的 Object.assign(emptyMeta(), parsed) 自动补 0。 */
+      heritageRerolls: 0,
       /* ERA11/12 跨局权威账本（2026-11-21 · spec docs/ERA11_12_SPEC_v0.1.md §0 状态归属表）。
        * chrono / armada 只由 prestige.doBreak（真轮回）写入；激活逆时屋/建船团只写局内态，
        *    软重置两者都不写。veil.ascendBaseline 是例外，由 ensureAscendBaseline 首次写入。
@@ -135,7 +139,8 @@
         starExplore1: 0, starExplore2: 0, starExplore3: 0, starExploreScholar1: 0, starExploreScholar2: 0,
         starAlienOutput1: 0, starAlienOutput2: 0, starAlienOutput3: 0, starAlienOutput4: 0, starAlienOutputResonance: 0, starTerraform1: 0, starTerraform2: 0,
         earlyAutoBuildCore: 0, earlyAutoBuildFood: 0, earlyAutoBuildWorkshop: 0, earlyAutoBuildTrade: 0,
-        earlyAutoBuildAcademy: 0, earlyAutoBuildCivic: 0, earlyAutoBuildFaith: 0, earlyAutoBuildSpace: 0 }, starPerksVersion: 0 };
+        earlyAutoBuildAcademy: 0, earlyAutoBuildCivic: 0, earlyAutoBuildFaith: 0, earlyAutoBuildSpace: 0,
+        starHeritageReroll: 0 }, starPerksVersion: 0 };
   }
   function emptyPerks() {
     /* 轮回商店增益的运行时累加表。键必须与 config.PERKS 各商品的 apply 键一致；
@@ -857,6 +862,9 @@
     m.stardust = Math.max(0, Math.floor(m.stardust));
     if (!(typeof m.stardustEarned === 'number' && isFinite(m.stardustEarned))) m.stardustEarned = m.stardust;
     m.stardustEarned = Math.max(0, Math.floor(m.stardustEarned));
+    /* 传承重抽次数脏值兜底（与 stardust 同口径：非数字 / 负数 / 小数都收口，不因坏档染 NaN）。 */
+    if (!(typeof m.heritageRerolls === 'number' && isFinite(m.heritageRerolls))) m.heritageRerolls = 0;
+    m.heritageRerolls = Math.max(0, Math.floor(m.heritageRerolls));
     var _veilTideSeed = Number(m.veilCycleTideSeed);
     m.veilCycleTideSeed = (isFinite(_veilTideSeed) && _veilTideSeed >= 0) ? _veilTideSeed : 0;
     var _veilStarSeed = Number(m.veilCycleStarSeed);

@@ -553,6 +553,8 @@
     meta.perks = {};
     meta.stardust = 0;
     meta.starPerks = emptyStarPerks();
+    /* 传承重抽次数随星屑商店节点一起清（2026-12-03 用户拍板：普通轮回保留、飞升掀幕清零）。 */
+    meta.heritageRerolls = 0;
     meta.veilCycleTideSeed = 0;
     meta.veilCycleStarSeed = 0;
     meta.veilReady = false;
@@ -693,6 +695,7 @@
     meta.perks = {};
     meta.stardust = 0;
     meta.starPerks = emptyStarPerks();
+    meta.heritageRerolls = 0;  // 同上：未达门槛也要切新周期，次数与新周期一起清
     meta.techLog = {};
     meta.lastRun = null;
     meta.oldFaith = 0;

@@ -22,7 +22,7 @@
      *   对外文案 / TapTap 版本描述 / README 三处必须同口径。
      * ⚠️ 更新日志系统 2026-10-25 曾被整体删除（CFG.CHANGELOG、自动弹窗、页脚按钮与面板、
      *   meta.seenVersion）；2026-10-27 用户要求恢复，四处一并重建。 */
-    VERSION: 'Ver1.4.4',
+    VERSION: 'Ver1.4.5',
     /* ⚠️ 2026-10-28：Ver1.0.4-test 那三个 TEST_* 开关（静默启动 / 触摸水波纹 / 按下即关）
      *   已按用户拍板**整段摘除**，不再以「置 false」形式留在配置里 —— 留在表里就还有被
      *   误开的风险，也会让 `_repack.py` 的版本名一致性断言失去意义。
@@ -33,6 +33,25 @@
      *   玩家点开面板后才写回 seenVersion 熄灯。
      * 老存档 meta 里没有 seenVersion ⇒ 恢复后第一次进入会亮红点，符合预期。 */
     CHANGELOG: [
+      /* Ver1.4.5（2026-12-03）本段对外 4 条，逐条对应：
+       * ① 传承三选一新增「重抽」：次数住 meta（跨普通轮回保留、开局 0），看广告 +3 不设上限，
+       *    星屑商店 50 星屑节点「重抽印记」在每次发新榜时 +1；掀幕清账。重抽本身不自增。
+       *    → changelog.veil.heritage_reroll；
+       * ② 终末危机页底部显示传承墙（此前危机分支早退，玩家以为外交给的卡被吞了），
+       *    并在击退天灾后按吞并同规则发一榜纪元 9–11 金色传承卡。
+       *    → changelog.war.crisis_legacy；
+       * ③ 修复建筑「升级」按钮闪烁 / 面板整体上下抖：买得起与买不起翻转时会整块重建
+       *    面板，现改为结构恒定 + 原地回填（disabled / 行态 / 缺料条 / 追踪钮四处同步）。
+       *    → changelog.fix.building_afford_rebuild；
+       * ④ 纪元十一（α）六项深空科技开放研究，ERA12 三项仍锁（预告）。
+       *    → changelog.technology.era11_open。
+       * ⚠️ 本段 4 条；全数组 key 计数 188+4=192（_repack.py 断言同步）。 */
+      { v: 'Ver1.4.5', date: '2026-12-03', items: [
+        'changelog.veil.heritage_reroll',
+        'changelog.war.crisis_legacy',
+        'changelog.fix.building_afford_rebuild',
+        'changelog.technology.era11_open'
+      ] },
       /* Ver1.4.4（2026-11-30）本段对外 5 条，逐条对应：
        * ① 飞升挑战可以主动结束（此前账本 meta.activeAscensionChallenge 跨周目续接，
        *    连「重开本周目」都会把同一个挑战装回来，只剩「打完」一条路）
@@ -469,17 +488,17 @@
         'changelog.copy.deep_sea_fish_farm'
       ] }
     ],
-    /* ---- 未发布科技名单（2026-11-21 用户拍板）----
-     * ERA11 深空六项 + ERA12 三项已写进科技树，但本期不开放研究（打算以后作为新内容推出）。
+    /* ---- 未发布科技名单 ----
+     * 2026-12-03 用户拍板：**ERA11 深空六项全部开放研究**（从本名单移除）。
+     * ERA12 三项（starfrontier / constant_edit / ascend_dimension）继续锁，等结局内容做完再开。
      * ⚠️ 只挡 canStudy / studyBlocked 两个「研究」口，**不改名字显隐**：
      *    名字仍由 metOf（尤里卡）控制 —— 飞升玩家开了路径后，深空三项的 pathOpened
-     *    尤里卡成立，名字照常亮出，只是点研究会被挡（status「暂不可研究」+ title 说明）。
-     * ⚠️ 名单含 era11 的 key（relativistic_weapon）：锁住它 ⇒ era11 永远不 done ⇒
-     *    玩家停在 era11、进不了 era12 —— 这正是「ERA12 不推出」想要的效果。
+     *    尤里卡成立，名字照常亮出；era12 三项则点了研究会被挡（status「暂不可研究」+ title 说明）。
+     * ⚠️ 开放 era11 后 relativistic_weapon（era11 的 key）可被研成 ⇒ era11 done ⇒
+     *    玩家会推进到 era12。era12 零 key ⇒ advanceEra 的 p.era>=E.length 自然停，
+     *    抵达即终点；三项仍锁 ⇒ 玩家停在 Ω 纪元看到「后续版本推出」的预告，正是预期。
      * 发布时：清空本数组即可，tech.js 两处判据自动放行，无需改代码。 */
-    UNRELEASED_TECHS: ['deep_space', 'omnitemporal_freeze', 'stellar_smelting',
-      'near_light_speed', 'reverse_time', 'relativistic_weapon',
-      'starfrontier', 'constant_edit', 'ascend_dimension'],
+    UNRELEASED_TECHS: ['starfrontier', 'constant_edit', 'ascend_dimension'],
     // ---- ERA9 星海终局常量 ----
     /* SUNSAIL_HYDRO：太阳帆（星图累加器，s.sunSails，无限）每帆每秒供给的热液能（用户 2026-10-19 确认：0.1→0.05）。
      *   进 hydro 供给侧，与核热厂/泰坦气云并联相加（economy.hydroAlloc sunSailSupply）。 */
@@ -566,7 +585,10 @@
     // 「看广告 +0.1 飞升点」（2026-11-18）：与轮回点广告**各自独立** 10 次。
     // 飞升点存在 meta.veil.points，未掀幕（veil===null）时无账本 ⇒ 按钮隐藏 + grantVeilAd 运行时拒发。
     VEIL_REWARD: 0.1,        // 每次看完发放的飞升点（不取整，与 doVeil 两位小数口径一致）
-    VEIL_DAILY_MAX: 10       // 飞升点广告每日上限（本地日期跨天自动重置，与 adRebirth 互不影响）
+    VEIL_DAILY_MAX: 10,      // 飞升点广告每日上限（本地日期跨天自动重置，与 adRebirth 互不影响）
+    /* 传承重抽广告（2026-12-03）：看完 +3 次重抽，用户拍板**不设每日上限**。
+     * 次数本身要重抽才消耗，没有每日计数键，也不写 adHeritage —— 不留未用账本。 */
+    HERITAGE_REWARD: 3
   },
 
   /* ---- 排行榜（2026-10-07）----

@@ -1502,7 +1502,7 @@
     }
     var starTrees = [
       { key: 'shell', icon: '◐', accent: '#a8b8f0', ids: ['starShellPress1', 'starShellPress2', 'starShellPress3', 'starPeopleZeal', 'starHardenedDrill1', 'starHardenedDrill2'] },
-      { key: 'civilization', icon: '✦', accent: '#b2a5ff', ids: ['starFolk1', 'starFolk2', 'starFolk3', 'starInfinite', 'starModuleHousing', 'starFoldableStructure'] },
+      { key: 'civilization', icon: '✦', accent: '#b2a5ff', ids: ['starFolk1', 'starFolk2', 'starFolk3', 'starInfinite', 'starModuleHousing', 'starFoldableStructure', 'starHeritageReroll'] },
       { key: 'enterprise', icon: '⌂', accent: '#d9b878', ids: ['starCompanyMaturity1', 'starCompanyMaturity2', 'starCompanyMaturity3', 'starCompanyResearchSynergy'] },
       { key: 'industry', icon: '⚙', accent: '#70d0d9', ids: ['starSmelt1', 'starSmelt2', 'starSmelt3', 'starSmelt4', 'starSmeltResonance', 'starLaunchSpeed1', 'starNuclearHydro1', 'starNuclearHydro2', 'starNuclearHydro3', 'starSailHydro1', 'starSailHydro2', 'starSolarRing1', 'starSolarRing2', 'starSolarRing3', 'starRingRocketEngineCraft', 'starRocketEngineCraft2', 'starRocketEngineAssembly', 'starRingThetaFilmCraft', 'starRingThetaFilmCraft2', 'starThetaFilmAssembly', 'starRingStrongPropellantCraft'] },
       { key: 'interstellar_manufacturing', icon: '⚒', accent: '#d9b878', ids: ['starRocketFuelRefine1', 'starRocketFuelRefine2', 'starRocketFuelRefine3', 'starRocketFuelRefine4', 'starRocketFuelRefinery', 'starTiplatePress1', 'starTiplatePress2', 'starTiplatePress3', 'starTiplatePress4', 'starTiplatePressLine', 'starSealbinAssembly1', 'starSealbinAssembly2', 'starSealbinAssembly3', 'starSealbinAssembly4', 'starSealbinAssemblyLine', 'starSolarRingResonance'] },
@@ -1847,6 +1847,14 @@
        * 需求量本身留在签名里（需求变了就该整块重绘），会变的只有「已有」那半段。 */
       .replace(/(data-live-cost="[^"]*"[^>]*>)[^<]*/g, '$1')
       .replace(/(data-live-short="[^"]*"[^>]*>)[^<]*/g, '$1')
+      /* 「买得起 / 买不起」两态同构（2026-12-03）：巢穴按钮的 disabled、行的 is-ready /
+       * is-unaffordable、缺料条与追踪钮的显隐，全部由 paintAffordState 每趟原地回填。
+       * 首绘 markup 里仍带真值（假 DOM/e2e 读得到），这里只在**比对指纹前**抹平，
+       * 否则库存一跨成本线整页 innerHTML 重写 ⇒ 玩家看到「升级」闪、整屏上下抖。
+       * ⚠️ disabled 用 data-afford-buy 锚定，绝不全局抹（会误伤其它按钮的真实禁用态）。 */
+      .replace(/\s+data-afford-hidden="1"/g, '')
+      .replace(/\s+is-(?:unaffordable|ready)(?=["\s])/g, '')
+      .replace(/(data-afford-buy="[^"]*"[^>]*) disabled(?=[^>]*>)/g, '$1')
       /* 进度条宽度：**只抹挂了 data-live-bar 的那几条**（科技点条 / 尤里卡条 / 鼓舞条）。
        * ⚠️ 不能写成「全局抹掉所有 style="width:NN%"」——巢穴页的发射进度条、星图页的
        *    各种 bar 都是**靠整块重绘**才动的，抹平它们的宽度等于让进度条冻在原地
@@ -2105,6 +2113,14 @@
     try {
       if (SB.ui.renderCommon && SB.ui.renderCommon.paintLiveCost) {
         SB.ui.renderCommon.paintLiveCost(res());
+      }
+    } catch (e) {}
+    /* 「够 / 不够」状态原地回填（2026-12-03）：与 paintLiveCost 同一趟，
+     * 把被 liveSig 抹平的 disabled / is-ready / 缺料条 / 追踪钮真值写回 DOM，
+     * 使库存跨成本线时不再整页重写（详见 renderCommon.paintAffordState）。 */
+    try {
+      if (SB.ui.renderCommon && SB.ui.renderCommon.paintAffordState) {
+        SB.ui.renderCommon.paintAffordState(res());
       }
     } catch (e) {}
     techShown = shown;

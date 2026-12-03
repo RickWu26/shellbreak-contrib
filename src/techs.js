@@ -1114,37 +1114,39 @@
     /* ═════════ 纪元十一 · α · 深空科技（2026-11-21 · spec docs/ERA11_12_SPEC_v0.1.md §2）═════════
      * 六项接在《掀起帘幕》之后（layer 24–25）。⚠️ key 从 beyond_veil **后移到最后一项**
      *   relativistic_weapon：加了 ERA12 后若 beyond_veil 仍是 key，学完它即 done ⇒ 瞬推 era12。
-     *   成本全部按用户原表原样抄录、标「待标定」——标定权在用户，这里不动数。 */
+     *   成本全部按用户原表原样抄录、仍待标定——标定权在用户，这里不动数。
+     *   ⚠️ 2026-12-03 用户拍板开放本纪元研究（CFG.UNRELEASED_TECHS 已移出这六项）：
+     *      玩家会真读到这些 unlockDesc，故「（成本 … 待标定）」这类内部标注一律不进玩家文案。 */
     { id: 'deep_space', name: '深空探索', icon: 'assets/tech-icons/era-11/era11-deep-space.png', era: 11, cost: 10000000000, branch: 'know', reqs: ['beyond_veil'], layer: 24, treeRow: 0,
       cond: { t: 'pathOpened' },
-      eff: {}, unlockDesc: '解锁建筑：深空探针；解锁工艺制造：相对论引擎。（成本 1E10 待标定）' },
+      eff: {}, unlockDesc: '解锁发射场模式：深空探针；解锁工艺制造：相对论引擎。' },
     { id: 'omnitemporal_freeze', name: '全相多时态冷冻', icon: 'assets/tech-icons/era-11/era11-omnitemporal-freeze.png', era: 11, cost: 10000000000, branch: 'live', reqs: ['beyond_veil'], layer: 24, treeRow: 1,
       cond: { t: 'pathOpened' },
-      eff: {}, unlockDesc: '解锁工坊制造：冷冻仓。（成本 1E10 待标定）' },
+      eff: {}, unlockDesc: '解锁工坊制造：冷冻仓。' },
     { id: 'stellar_smelting', name: '恒星冶炼', icon: 'assets/tech-icons/era-11/era11-stellar-smelting.png', era: 11, cost: 10000000000, branch: 'live', reqs: ['beyond_veil'], layer: 24, treeRow: 2,
       cond: { t: 'pathOpened' },
-      eff: {}, unlockDesc: '解锁工坊升级：恒星锻炉。（成本 1E10 待标定）' },
+      eff: {}, unlockDesc: '解锁工坊升级：恒星锻炉。' },
     { id: 'near_light_speed', name: '近光速航行', icon: 'assets/tech-icons/era-11/era11-near-light-speed.png', era: 11, cost: 100000000000, branch: 'know', reqs: ['deep_space'], layer: 25, treeRow: 0,
       cond: { t: 'probes', n: 4 },
-      eff: {}, unlockDesc: '解锁奇观：恒星际移民船团。（成本 1E11 待标定）' },
+      eff: {}, unlockDesc: '解锁奇观：恒星际移民船团。' },
     { id: 'reverse_time', name: '逆时技术', icon: 'assets/tech-icons/era-11/era11-reverse-time.png', era: 11, cost: 100000000000, branch: 'live', reqs: ['omnitemporal_freeze'], layer: 25, treeRow: 1,
       cond: { t: 'pop', n: 400 },
-      eff: {}, unlockDesc: '解锁建筑：逆时屋。（成本 1E11 待标定）' },
+      eff: {}, unlockDesc: '解锁建筑：逆时屋。' },
     /* ⚠️ era11 的 key 在这里（不在 beyond_veil）——学完本项才推进 era12，六项 era11 科技不会
      *   被 advanceEra 跳过。cond「累计生产暗物质 50」读单轮回 got.darkmatter（用户拍板）。 */
     { id: 'relativistic_weapon', name: '相对论动能武器', icon: 'assets/tech-icons/era-11/era11-relativistic-weapon.png', era: 11, cost: 100000000000, branch: 'live', key: true, reqs: ['stellar_smelting'], layer: 25, treeRow: 2,
       cond: { t: 'gathered', r: 'darkmatter', n: 50 },
-      eff: {}, unlockDesc: '解锁工坊升级：朱庇特大炮。（成本 1E11 待标定）' },
+      eff: {}, unlockDesc: '解锁工坊升级：朱庇特大炮。' },
 
     /* ═════════ 纪元十二 · Ω · 边界科技（2026-11-21 · spec §2）═════════
      * 三项接在 era11 六项之后（layer 26–28）。era12 零 key ⇒ 抵达即终点（p.era>=E.length 自然停）。 */
     { id: 'starfrontier', name: '星海边疆', icon: 'assets/tech-icons/era-12/era12-star-frontier.png', era: 12, cost: 1000000000000, branch: 'know',
       reqs: ['near_light_speed', 'reverse_time', 'relativistic_weapon'], layer: 26, treeRow: 0,
       cond: { t: 'cataclysm' },
-      eff: {}, unlockDesc: '解锁奇观：现实透孔仪。（成本待标定）' },
+      eff: {}, unlockDesc: '解锁奇观：现实透孔仪。' },
     { id: 'constant_edit', name: '宇宙常数编辑', icon: 'assets/tech-icons/era-12/era12-constant-edit.png', era: 12, cost: 10000000000000, branch: 'know', reqs: ['starfrontier'], layer: 27, treeRow: 0,
       cond: { t: 'wonders', ids: ['reality_aperture'] },
-      eff: {}, unlockDesc: '解锁因果律打击、自然对数常数化、时隙殖民地。（成本 1E13 待标定）' },
+      eff: {}, unlockDesc: '解锁因果律打击、自然对数常数化、时隙殖民地。' },
     /* 升维：隐藏前置 = 建成透孔仪后飞升 10 次，cond 与进度共用 state.ascendProgress。
      * 原表此条不设 flavor（「之后做结局动图」）；含 kelp_prod 变量名的 flavor 属上一条《宇宙常数编辑》，
      * 已按用户 2026-11-23 拍板走非译文通道 → src/ui/render-content.js 的 TECH_FLAVOR.constant_edit，不建 i18n key。 */

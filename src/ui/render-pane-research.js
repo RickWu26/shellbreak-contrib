@@ -339,7 +339,10 @@
   var ERA_LOCALE_SLUGS = {
     1: 'undercurrent', 2: 'coldfire', 3: 'sulfur_vent', 4: 'ocean_current',
     5: 'shellbreak', 6: 'emergence', 7: 'stars', 8: 'exploration',
-    9: 'seeking_light', 10: 'starforging'
+    9: 'seeking_light', 10: 'starforging',
+    /* ERA11（2026-12-03 用户开放 era11 科技后玩家真能停在本纪元）：补上 α 的 slug，
+     * 否则科技页纪元标签直接回退原始对象、英文环境显示中文标题。词条早已存在。 */
+    11: 'alpha'
   };
   function techName(technology) {
     return tr('tech.' + technology.id + '.name', null, technology.name);

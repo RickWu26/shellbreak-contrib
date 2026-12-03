@@ -309,7 +309,9 @@
       if (typeof id !== 'string') return false;
       if (!_hOK) return true; /* 模块未加载时降级为只做结构校验，不因缺模块丢档 */
       var _p = SB.heritage.policyById(id);
-      return !!( _p && SB.heritage.isPoolCard(_p));
+      /* 天灾金卡（stage Ⅷ）来自 ERA9–11 窗，不在吞并池白名单里 ⇒ 两条都认。 */
+      return !!( _p && (SB.heritage.isPoolCard(_p)
+        || (SB.heritage.isCrisisPoolCard && SB.heritage.isCrisisPoolCard(_p))));
     };
     var _hOwned = [], _hSeen = {};
     if (Array.isArray(_rawH.owned)) {
@@ -318,8 +320,10 @@
         if (!_validId(_hid) || _hSeen[_hid]) continue;
         _hSeen[_hid] = true;
         var _hst = _hr && typeof _hr.stage === 'number' && isFinite(_hr.stage)
-          ? Math.max(1, Math.min(7, Math.floor(_hr.stage))) : Math.min(7, _hi + 1);
-        _hOwned.push({ id: _hid, stage: _hst });
+          ? Math.max(1, Math.min(8, Math.floor(_hr.stage))) : Math.min(8, _hi + 1);
+        var _hrec = { id: _hid, stage: _hst };
+        if (_hr && _hr.gold === true) _hrec.gold = true;
+        _hOwned.push(_hrec);
       }
     }
     var _hPending = [];
@@ -335,8 +339,10 @@
         }
         if (!_hOpts.length) continue;
         var _hdst = typeof _hd.stage === 'number' && isFinite(_hd.stage)
-          ? Math.max(1, Math.min(7, Math.floor(_hd.stage))) : Math.min(7, _hPending.length + 1);
-        _hPending.push({ stage: _hdst, options: _hOpts });
+          ? Math.max(1, Math.min(8, Math.floor(_hd.stage))) : Math.min(8, _hPending.length + 1);
+        var _hpend = { stage: _hdst, options: _hOpts };
+        if (_hd.gold === true) _hpend.gold = true;
+        _hPending.push(_hpend);
         for (var _hq = 0; _hq < _hOpts.length; _hq++) _hSeen[_hOpts[_hq]] = true;
       }
     }
@@ -540,7 +546,9 @@
         currentScale: crisisDefeated ? 0 : crisisScale,
         defeated: crisisDefeated || crisisScale <= 0,
         storySeen: rawCrisis.storySeen === true,
-        attackTimerInitialized: rawCrisis.attackTimerInitialized === true
+        attackTimerInitialized: rawCrisis.attackTimerInitialized === true,
+        /* 老档已击退但没这个字段 ⇒ 视为已发过，不补发（避免旧玩家读档突然多一张金卡）。 */
+        rewardGiven: rawCrisis.rewardGiven === true || crisisDefeated || crisisScale <= 0
       };
     } else out.crisis = null;
     out.techLv = {};

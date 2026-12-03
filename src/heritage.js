@@ -19,7 +19,9 @@
 
   /* 七阶敌国 → 政策卡纪元窗（含端点）。ENEMIES 里没有 era 字段，这是本系统新造的表。 */
   var WINDOWS = [[1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [6, 8], [7, 9]];
-  var ROMAN = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ'];
+  var ROMAN = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ'];
+  /* 天灾奖赏的卡池：ERA9–11 的政策卡。ERA9 与吞并第 7 阶窗口重叠，靠 takenIds 去重。 */
+  var CRISIS_WINDOW = [9, 11];
 
   /* 卡面文案：只删「退役 / 取代 / 装卡槽 / 卸下」语境，效果文字与数值一字不动。
    * ⚠️ 绝不改 POLICIES[].desc —— 政策卡 UI 也读它，那些描述对政策卡本身是正确的。
@@ -92,6 +94,25 @@
     for (var i = 0; i < P.length; i++) if (isPoolCard(P[i])) out.push(P[i].id);
     return out;
   }
+  /* 天灾奖赏池（2026-12-01）：与吞并池同构，但纪元窗是 9–11。
+   * ⚠️ 必须剔除 s.cards 已装填的卡：heritage 的效果走影子差分
+   *    allCards = baseCards.concat(owned)，同一 id 出现两次会被 mulOfField
+   *    逐槽相乘算两遍（《网中之脑》×7 → ×49、《泛银河市场》×8 → ×64）。 */
+  function isCrisisPoolCard(p) {
+    if (!p || p.challengeOnly || p.locked) return false;
+    var era = civicEraMap()[p.civic];
+    return typeof era === 'number' && era >= CRISIS_WINDOW[0] && era <= CRISIS_WINDOW[1];
+  }
+  function poolForCrisis(s) {
+    var out = [], P = SB.POLICIES || [], slotted = {}, i;
+    var cards = (s && Array.isArray(s.cards)) ? s.cards : [];
+    for (i = 0; i < cards.length; i++) if (cards[i]) slotted[cards[i]] = true;
+    for (i = 0; i < P.length; i++) {
+      var p = P[i];
+      if (isCrisisPoolCard(p) && !slotted[p.id]) out.push(p.id);
+    }
+    return out;
+  }
   function windowOf(stage) { return WINDOWS[stage - 1] || null; }
   function poolForStage(stage) {
     var w = windowOf(stage), em = civicEraMap(), out = [], P = SB.POLICIES || [];
@@ -154,17 +175,62 @@
     }
     return taken;
   }
+  /* 发榜唯一出口（2026-12-03）：吞并与天灾都走这里。
+   * 星屑节点「重抽印记」的效果在这里生效——每次**新榜**生成 +1 重抽次数；
+   * ⚠️ reroll() 不经过本函数，所以重抽不会给自己加次数（无自循环）。 */
+  function pushDraft(s, record) {
+    var h = ensure(s);
+    h.pending.push(record);
+    var m = SB.game && SB.game.meta ? SB.game.meta() : null;
+    if (m && (Number(m.starPerks && m.starPerks.starHeritageReroll) || 0) > 0) {
+      m.heritageRerolls = Math.max(0, Math.floor((Number(m.heritageRerolls) || 0) + 1));
+      if (SB.state && SB.state.saveMeta) SB.state.saveMeta(m);
+    }
+    if (SB.game && SB.game.markDirty) SB.game.markDirty();
+    return h.pending[h.pending.length - 1];
+  }
   /* 吞并成功时发一榜。7 榜全堆也验过每榜凑得满 3 张（池最窄 19 张）。 */
   function onAnnex(s, stage) {
     if (!s) return null;
-    var h = ensure(s), taken = takenIds(s), pool = poolForStage(stage), avail = [], i;
+    var taken = takenIds(s), pool = poolForStage(stage), avail = [], i;
     for (i = 0; i < pool.length; i++) if (!taken[pool[i]]) avail.push(pool[i]);
     shuffle(avail);
     var options = avail.slice(0, 3);
     if (!options.length) return null;
-    h.pending.push({ stage: stage, options: options });
+    return pushDraft(s, { stage: stage, options: options });
+  }
+  /* 击退终末危机后发一榜金卡。返回 null = 池已空，调用方负责提示。
+   * ⚠️ 幂等由 s.crisis.rewardGiven 保证，本函数不写该字段（war.js 统一写）。 */
+  function onCrisisDefeated(s) {
+    if (!s) return null;
+    var taken = takenIds(s), pool = poolForCrisis(s), avail = [], i;
+    for (i = 0; i < pool.length; i++) if (!taken[pool[i]]) avail.push(pool[i]);
+    shuffle(avail);
+    var options = avail.slice(0, 3);
+    if (!options.length) return null;
+    return pushDraft(s, { stage: 8, gold: true, options: options });
+  }
+  /* 重抽当前这一榜（2026-12-03）：只换 pending[index].options，不碰 owned / 其它榜。
+   * 候选按本榜 gold 走对应池，takenIds 已含本榜原三张 ⇒ 重抽必然换一批。
+   * ⚠️ 次数不足或可用卡不足 3 张 ⇒ 返回 false，不扣次数、不动选项（防「花了没换」）。 */
+  function reroll(s, pendingIndex) {
+    if (!s) return false;
+    var pend = pendingOf(s), d = pend[pendingIndex];
+    if (!d || !Array.isArray(d.options)) return false;
+    var m = SB.game && SB.game.meta ? SB.game.meta() : null;
+    if (!m) return false;
+    var left = Math.max(0, Math.floor(Number(m.heritageRerolls) || 0));
+    if (left < 1) return false;
+    var pool = d.gold === true ? poolForCrisis(s) : poolForStage(d.stage);
+    var taken = takenIds(s), avail = [], i;
+    for (i = 0; i < pool.length; i++) if (!taken[pool[i]]) avail.push(pool[i]);
+    if (avail.length < 3) return false;
+    shuffle(avail);
+    d.options = avail.slice(0, 3);
+    m.heritageRerolls = left - 1;
+    if (SB.state && SB.state.saveMeta) SB.state.saveMeta(m);
     if (SB.game && SB.game.markDirty) SB.game.markDirty();
-    return h.pending[h.pending.length - 1];
+    return true;
   }
   /* 选卡统一入口：UI 只负责调，逻辑不散在 input / render 两处。 */
   function choose(s, pendingIndex, cardId) {
@@ -173,9 +239,11 @@
     var d = pend[pendingIndex];
     if (!d || !Array.isArray(d.options) || d.options.indexOf(cardId) < 0) return false;
     if (has(s, cardId)) return false;
-    var st = (typeof d.stage === 'number' && d.stage >= 1 && d.stage <= 7)
+    var st = (typeof d.stage === 'number' && d.stage >= 1 && d.stage <= 8)
       ? d.stage : (pendingIndex + 1);
-    h.owned.push({ id: cardId, stage: st });
+    var rec = { id: cardId, stage: st };
+    if (d.gold === true) rec.gold = true;
+    h.owned.push(rec);
     /* 逐榜各选一次；移除该榜即释放另外 2 张占位，避免池泄漏。 */
     pend.splice(pendingIndex, 1);
     if (SB.game && SB.game.markDirty) SB.game.markDirty();
@@ -202,7 +270,7 @@
     return (policy && policy.name) || id;
   }
   function roman(stage) { return ROMAN[stage - 1] || String(stage); }
-  function maxStage() { return 7; }
+  function maxStage() { return ROMAN.length; }
 
   /* ── 效果接线 ──────────────────────────────────────────────────────────
    * 所有政策卡效果最终都通过 SB.civic 的汇总函数出口被产线读取，而这些函数
@@ -337,6 +405,8 @@
     freshHeritage: freshHeritage, ensure: ensure,
     ownedRecords: ownedRecords, ownedIds: ownedIds, has: has,
     pendingOf: pendingOf, poolIds: poolIds, poolForStage: poolForStage, windowOf: windowOf,
+    isCrisisPoolCard: isCrisisPoolCard, poolForCrisis: poolForCrisis, onCrisisDefeated: onCrisisDefeated,
+    reroll: reroll,
     onAnnex: onAnnex, choose: choose, takenIds: takenIds,
     descOf: descOf, nameOf: nameOf, roman: roman, maxStage: maxStage,
     policyById: policyById, isPoolCard: isPoolCard,

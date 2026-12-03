@@ -223,6 +223,38 @@
       if (SB.ui && SB.ui.afterHeritagePick) SB.ui.afterHeritagePick(s);
       return;
     }
+    /* 传承重抽（2026-12-03）：按钮在独立浮层内动态生成 ⇒ 走事件委托。
+     * ⚠️ 重抽后必须重开浮层（不是 renderAll）：浮层不随面板重绘，次数/卡面都得从 s 重建。 */
+    var heritageReroll = d.heritageReroll !== undefined ? t
+      : (t.closest ? t.closest('[data-heritage-reroll]') : null);
+    if (heritageReroll) {
+      var rerolled = !!(SB.heritage && SB.heritage.reroll && SB.heritage.reroll(s, 0));
+      var mm = SB.game.meta ? SB.game.meta() : null;
+      SB.game.log(tr('ui.heritage.reroll.result.log', {
+        count: mm ? Math.max(0, Math.floor(Number(mm.heritageRerolls) || 0)) : 0
+      }, rerolled ? '已重抽，剩余 {count} 次' : '无法重抽：次数不足或已无更多可选传承。'));
+      if (SB.ui && SB.ui.showHeritageDraft) SB.ui.showHeritageDraft(s);
+      return;
+    }
+    var heritageAdReroll = d.heritageAdReroll !== undefined ? t
+      : (t.closest ? t.closest('[data-heritage-ad-reroll]') : null);
+    if (heritageAdReroll) {
+      if (!SB.ad || !SB.ad.available || !SB.ad.available()) {
+        SB.game.log(tr('ui.heritage.reroll.ad_unavailable.log', null, '广告暂不可用。'));
+        return;
+      }
+      SB.ad.show(
+        function () {
+          if (SB.game && SB.game.grantHeritageAd) SB.game.grantHeritageAd();
+          if (SB.ui && SB.ui.showHeritageDraft) SB.ui.showHeritageDraft(s);
+        },
+        function (why) {
+          SB.game.log(tr('ui.heritage.reroll.ad_incomplete.log', null,
+            why === 'unavailable' ? '广告暂不可用。' : '广告未看完，未发放重抽次数。'));
+        }
+      );
+      return;
+    }
 
     /* 终末危机的军事行动：沿用战争行动规则，但由 war.js 跳过战利品/吞并奖励。 */
     var crisisActionButton = d.crisisAction !== undefined ? t

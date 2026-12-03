@@ -1509,6 +1509,10 @@ html[data-era] #pane-village .bzone .bzbody > .row .bld-shortfalls {
   min-width: 0;
   margin-top: 8px;
 }
+/* 两态同构（2026-12-03）：缺料条 / 追踪钮恒渲染，买得起时靠这个属性隐藏，
+ * 让「够 / 不够」翻转只改属性、不换 DOM（根治整页重建导致的画面上下抖）。
+ * 用 display:none!important 压过下面 .bld-shortfalls{display:flex} 与 .track-toggle 的 flex 规则。 */
+html[data-era] #pane-village .bzone .bzbody > .row [data-afford-hidden] { display: none !important; }
 html[data-era] #pane-village .bzone .bzbody > .row .bld-shortfall-item {
   display: inline-flex;
   align-items: center;

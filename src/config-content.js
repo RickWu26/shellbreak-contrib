@@ -380,10 +380,10 @@
      *   两者都是后续建筑/奇观造价材料；工艺资源统一无仓储上限。 */
     { id: 'craft_cryopod', name: '冷冻仓', need: 'omnitemporal_freeze',
       in: { darkmatter: 5, thetaMetal: 1000 }, out: 1, res: 'cryoPod',
-      desc: '全相多时态冷冻的工艺制造：暗物质 5 + θ金属 1000 合成 1 座冷冻仓。（成本待标定）' },
+      desc: '全相多时态冷冻的工艺制造：暗物质 5 + θ金属 1000 合成 1 座冷冻仓。' },
     { id: 'craft_relativisticengine', name: '相对论引擎', need: 'deep_space',
       in: { darkmatter: 3, thetaMetal: 500 }, out: 1, res: 'relativisticEngine',
-      desc: '深空探索的工艺制造：暗物质 3 + θ金属 500 合成 1 台相对论引擎。（成本待标定）' }
+      desc: '深空探索的工艺制造：暗物质 3 + θ金属 500 合成 1 台相对论引擎。' }
   ];
 
   /* ── 工艺升级项（2026-09-28 用户规格 · era2 第三层）───────────────
@@ -685,19 +685,19 @@
      *    war.js 汇总后 1+Σbonus），不新造乘区。太阳星环开关与全产+20% 在 P3 接线。 */
     { id: 'upg_stellar_forge', name: '恒星锻炉', need: 'stellar_smelting',
       cost: { darkmatter: 30, thinafilm: 1000, tiplate: 50000 },
-      desc: '太阳星环改为可开关：开时消耗 100 热液能 + 200 θ金属/秒，产 0.01 暗物质/秒；关闭时保留原 θ 产出。（造价待标定）' },
+      desc: '太阳星环改为可开关：开时消耗 100 热液能 + 200 θ金属/秒，产 0.01 暗物质/秒；关闭时保留原 θ 产出。' },
     { id: 'upg_jupiter_cannon', name: '朱庇特大炮', need: 'relativistic_weapon',
       militaryEnemyScaleDamageBonus: 1.5,
       cost: { darkmatter: 500 },
-      desc: '朱庇特小行星投射器对敌国规模伤害 +150%。（造价待标定）' },
+      desc: '朱庇特小行星投射器对敌国规模伤害 +150%。' },
     { id: 'upg_causality_strike', name: '因果律打击', need: 'constant_edit',
       militaryEnemyScaleDamageBonus: 1.0,
       cost: { darkmatter: 5000 },
-      desc: '对敌国规模伤害 +100%。（造价待标定）' },
+      desc: '对敌国规模伤害 +100%。' },
     { id: 'upg_ln_constant', name: '自然对数常数化', need: 'constant_edit',
       allOutMul: 0.20,
       cost: { darkmatter: 5000 },
-      desc: '全资源产出 +20%。（造价待标定）' }
+      desc: '全资源产出 +20%。' }
   ];
 
   /* ── 奇观（2026-09-27 用户拍）───────────────────────────────────────

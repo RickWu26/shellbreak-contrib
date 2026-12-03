@@ -577,7 +577,7 @@ export function run({ SB, check, noop, doc }) {
           pending: [{ stage: -5, options: ['card_craft', '__evil__', 'card_craft'] }]
         } } });
       check('读档迁移：68 张 id 白名单 + stage clamp + 去重，脏档注入被挡住',
-        migrated.war.heritage.owned.length === 1 && migrated.war.heritage.owned[0].stage === 7 &&
+        migrated.war.heritage.owned.length === 1 && migrated.war.heritage.owned[0].stage === 8 &&
         migrated.war.heritage.pending.length === 1 && migrated.war.heritage.pending[0].stage === 1 &&
         migrated.war.heritage.pending[0].options.length === 1,
         JSON.stringify(migrated.war.heritage));

@@ -69,6 +69,14 @@
         esc(tr('ui.heritage.open') || '择取') + '</button>';
     }
     out += '</div>';
+    /* 天灾奖赏空池兜底（2026-12-01）：击退后天灾卡全已装填/已收录 ⇒ 明确告知，不再重抽。 */
+    var crisisDone = !!(s.crisis && s.crisis.rewardGiven === true), goldSeen = false, gi;
+    for (gi = 0; gi < owned.length; gi++) if (owned[gi] && owned[gi].gold === true) goldSeen = true;
+    for (gi = 0; gi < pend.length; gi++) if (pend[gi] && pend[gi].gold === true) goldSeen = true;
+    if (crisisDone && !goldSeen) {
+      out += '<div class="heritage-crisis-note">' +
+        esc(tr('ui.heritage.crisis_no_cards', null, '天灾已击退，但已无可择取的传承。')) + '</div>';
+    }
     if (!owned.length) {
       out += '<div class="heritage-wall-empty">' +
         esc(tr('ui.heritage.empty') || '尚未收录传承。吞并敌国后可择取。') + '</div>';
@@ -80,8 +88,8 @@
       for (var i = 0; i < sorted.length; i++) {
         var r = sorted[i], id = typeof r === 'string' ? r : (r && r.id);
         if (!id) continue;
-        var st = (r && typeof r.stage === 'number' && r.stage >= 1 && r.stage <= 7) ? r.stage : (i + 1);
-        out += '<article class="heritage-card is-owned">' +
+        var st = (r && typeof r.stage === 'number' && r.stage >= 1 && r.stage <= 8) ? r.stage : (i + 1);
+        out += '<article class="heritage-card is-owned' + (r && r.gold === true ? ' is-gold' : '') + '">' +
           '<span class="heritage-card-stage">' + esc(h.roman(st)) + '</span>' +
           '<div class="heritage-card-name">' + esc(h.nameOf(id)) + '</div>' +
           '<div class="heritage-card-desc">' + esc(h.descOf(id)) + '</div>' +
@@ -224,7 +232,8 @@
   function paneWar() {
     var s = SB.game && SB.game.run ? SB.game.run() : null;
     if (!s || !SB.war) return '';
-    if (SB.war.hasCrisis && SB.war.hasCrisis(s)) return paneCrisis(s);
+    /* 危机面板自身就是闭合 <section>；传承墙统一挂在最底下，两种危机态（进行中/已击退）都可见。 */
+    if (SB.war.hasCrisis && SB.war.hasCrisis(s)) return paneCrisis(s) + heritageSection(s);
     if (SB.war.syncCampaign) SB.war.syncCampaign(s);
     var hasWarCivic = !!(s.civics && s.civics.military_training);
     var hasDiplomacy = !!((s.techs && s.techs.navigation) || hasWarCivic);

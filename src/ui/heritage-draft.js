@@ -99,15 +99,20 @@
     if (!L || !d || !d.createElement) return;
     clearNodes();
     setHidden(false);
-    if (L.setAttribute) L.setAttribute('aria-label', tr('ui.heritage.draft_title', null, '择取传承'));
+    var gold = !!draft.gold;
+    if (L.setAttribute) L.setAttribute('aria-label', gold
+      ? tr('ui.heritage.crisis_draft_title', null, '天灾传承 · 择取')
+      : tr('ui.heritage.draft_title', null, '择取传承'));
 
-    var box = make('div', 'heritage-draft');
+    var box = make('div', 'heritage-draft' + (gold ? ' is-gold' : ''));
     push(L, box);
 
     var hd = make('div', 'heritage-draft-hd');
     push(box, hd);
     push(hd, make('span', 'heritage-draft-mark', tr('ui.heritage.title', null, '传承')));
-    push(hd, make('span', 'heritage-draft-title', tr('ui.heritage.draft_title', null, '择取传承')));
+    push(hd, make('span', 'heritage-draft-title', gold
+      ? tr('ui.heritage.crisis_draft_title', null, '天灾传承 · 择取')
+      : tr('ui.heritage.draft_title', null, '择取传承')));
     var x = make('button', 'heritage-draft-x', '×');
     if (x) {
       attr(x, 'type', 'button');
@@ -116,8 +121,9 @@
       push(hd, x);
     }
 
-    push(box, make('div', 'heritage-draft-sub',
-      tr('ui.heritage.draft_sub', null, '抽到即生效 · 轮回后清零')));
+    push(box, make('div', 'heritage-draft-sub', gold
+      ? tr('ui.heritage.crisis_draft_sub', null, '击退终末危机的奖赏 · 轮回后清零')
+      : tr('ui.heritage.draft_sub', null, '抽到即生效 · 轮回后清零')));
     push(box, make('div', 'heritage-draft-stage',
       tr('ui.heritage.draft_stage', { stage: H().roman(draft.stage), count: draft.pendingCount },
         '第 ' + H().roman(draft.stage) + ' 阶传承 · 待选 ' + draft.pendingCount + ' 张')));
@@ -126,7 +132,7 @@
     push(box, cards);
     for (var i = 0; i < draft.options.length; i++) {
       var opt = draft.options[i];
-      var card = make('article', 'heritage-card');
+      var card = make('article', 'heritage-card' + (gold ? ' is-gold' : ''));
       push(cards, card);
       push(card, make('span', 'heritage-card-stage', H().roman(draft.stage)));
       push(card, make('div', 'heritage-card-name', opt.name));
@@ -137,6 +143,32 @@
         attr(btn, 'data-heritage-pick', String(draft.pendingIndex));
         attr(btn, 'data-heritage-card', opt.id);
         push(card, btn);
+      }
+    }
+    /* 重抽操作条（2026-12-03）：次数来自 meta（跨普通轮回保留），广告入口就在这里。
+     * ⚠️ 广告按钮只在 SB.ad 可用时建 —— 无 SDK / 无 SPACE_ID 时不留死按钮。 */
+    var left = Math.max(0, Math.floor(Number(draft.rerolls) || 0));
+    var bar = make('div', 'heritage-draft-reroll');
+    push(box, bar);
+    push(bar, make('span', 'heritage-reroll-count', tr('ui.heritage.reroll.count', { count: left },
+      '重抽机会 ' + left + ' 次')));
+    var rr = make('button', 'btn buy heritage-reroll-btn', tr('ui.heritage.reroll.action', null, '重抽（消耗 1 次）'));
+    if (rr) {
+      attr(rr, 'type', 'button');
+      attr(rr, 'data-heritage-reroll', '1');
+      if (left < 1) { rr.disabled = true; attr(rr, 'disabled', 'disabled'); }
+      push(bar, rr);
+    }
+    var adOk = !SB.ad || !SB.ad.available || SB.ad.available();
+    if (adOk) {
+      var reward = (SB.CFG && SB.CFG.AD && typeof SB.CFG.AD.HERITAGE_REWARD === 'number')
+        ? SB.CFG.AD.HERITAGE_REWARD : 3;
+      var watch = make('button', 'btn ad-watch heritage-reroll-ad',
+        tr('ui.heritage.reroll.ad_action', { reward: reward }, '看广告 +' + reward + ' 重抽'));
+      if (watch) {
+        attr(watch, 'type', 'button');
+        attr(watch, 'data-heritage-ad-reroll', '1');
+        push(bar, watch);
       }
     }
     var later = make('button', 'heritage-draft-later', tr('ui.heritage.close', null, '暂不择取'));
@@ -158,9 +190,12 @@
       var id = d.options[i];
       opts.push({ id: id, name: h.nameOf(id), desc: h.descOf(id) });
     }
+    var m = SB.game && SB.game.meta ? SB.game.meta() : null;
     current = {
-      stage: (typeof d.stage === 'number' && d.stage >= 1 && d.stage <= 7) ? d.stage : 1,
-      options: opts, pendingIndex: 0, pendingCount: pend.length
+      stage: (typeof d.stage === 'number' && d.stage >= 1 && d.stage <= 8) ? d.stage : 1,
+      gold: d.gold === true,
+      options: opts, pendingIndex: 0, pendingCount: pend.length,
+      rerolls: m ? Math.max(0, Math.floor(Number(m.heritageRerolls) || 0)) : 0
     };
     openState = true;
     render(current);

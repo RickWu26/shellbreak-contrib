@@ -238,6 +238,24 @@
     return true;
   }
 
+  /* 看完「+3 传承重抽」广告发奖（2026-12-03）：用户拍板**不设每日上限**，次数要重抽才消耗。
+   * 与 grantRebirthAd 同口径——只有 SB.ad.show 判定「看完」才调用，不看白送。
+   * 次数住 meta（跨普通轮回保留、飞升掀幕清零）；按钮在传承浮层内动态生成，
+   * 点击走 input.js 的事件委托，故这里不绑固定 DOM 节点。 */
+  function grantHeritageAd() {
+    if (!S) return false;
+    var m = state();
+    if (!m) return false;
+    var C = (SB.CFG && SB.CFG.AD) || {};
+    var reward = (typeof C.HERITAGE_REWARD === 'number' && C.HERITAGE_REWARD > 0) ? C.HERITAGE_REWARD : 3;
+    m.heritageRerolls = Math.max(0, Math.floor((Number(m.heritageRerolls) || 0) + reward));
+    SB.state.saveMeta(m);
+    dirty = true; renderAll();
+    log(gameText('game.ad_heritage.reward.log', { reward: reward, totalRerolls: m.heritageRerolls },
+      '看广告获得 {reward} 次传承重抽（当前 {totalRerolls} 次）。'));
+    return true;
+  }
+
   function log(msg) {
     logLines.push('· ' + msg);
     if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
@@ -3686,7 +3704,7 @@
     },
     adMul: adMul, grantAdBoost: grantAdBoost, toggleAdBoost: toggleAdBoost,
     grantRebirthAd: grantRebirthAd, adRebirthState: adRebirthState,
-    grantVeilAd: grantVeilAd, adVeilState: adVeilState, todayKey: todayKey,
+    grantVeilAd: grantVeilAd, adVeilState: adVeilState, grantHeritageAd: grantHeritageAd, todayKey: todayKey,
     autoMemoryPref: autoMemoryPref, setAutoMemoryPref: setAutoMemoryPref, applyAutoMemory: applyAutoMemory,
     startRun: startRun, nextCycle: nextCycle, recordLaunch: recordLaunch,
     syncSpacecraft: syncSpacecraft,

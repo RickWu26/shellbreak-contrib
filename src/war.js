@@ -332,7 +332,10 @@
       enemy.currentScale = Math.max(0, crisisBefore - loss);
       var crisis = crisisOf(s);
       crisis.currentScale = enemy.currentScale;
-      if (enemy.currentScale <= 0) crisis.defeated = true;
+      if (enemy.currentScale <= 0) {
+        crisis.defeated = true;
+        awardCrisisDefeat(s);
+      }
       return crisisBefore - enemy.currentScale;
     }
     for (key in state.enemies) if (Object.prototype.hasOwnProperty.call(state.enemies, key)) {
@@ -563,11 +566,22 @@
       currentScale: CRISIS_BASE_SCALE,
       defeated: false,
       storySeen: false,
-      attackTimerInitialized: true
+      attackTimerInitialized: true,
+      rewardGiven: false
     };
     resetInvasion(ensureState(s));
     if (SB.game && SB.game.markDirty) SB.game.markDirty();
     return s.crisis;
+  }
+  /* 击退终末危机 → 发一榜 ERA9–11 金卡传承（stage Ⅷ）。
+   * ⚠️ 幂等只在这里写：rewardGiven 一旦置位就不再发，渲染层只读不写。
+   * ⚠️ 返回 null = 卡池已空（全已装填/已收录），调用方不必重试。 */
+  function awardCrisisDefeat(s) {
+    var crisis = crisisOf(s);
+    if (!crisis || crisis.defeated !== true || crisis.rewardGiven === true) return null;
+    crisis.rewardGiven = true;
+    return SB.heritage && SB.heritage.onCrisisDefeated
+      ? SB.heritage.onCrisisDefeated(s) : null;
   }
   function crisisProductionMul(s) { return crisisActive(s) ? CRISIS_PRODUCTION_MUL : 1; }
   function crisisAlienOutputMul(s) {
@@ -1210,6 +1224,7 @@
       if (enemy.currentScale <= 0) {
         crisis.currentScale = 0;
         crisis.defeated = true;
+        awardCrisisDefeat(s);
       }
     }
     if (SB.game && SB.game.markDirty) SB.game.markDirty();
@@ -1307,6 +1322,7 @@
     chooseHeritage: function (s, pendingIndex, cardId) {
       return SB.heritage && SB.heritage.choose ? SB.heritage.choose(s, pendingIndex, cardId) : false;
     },
+    awardCrisisDefeat: awardCrisisDefeat,
     grossResourceRate: grossResourceRate,
     executeAction: executeAction,
     executeCrisisAction: executeCrisisAction,

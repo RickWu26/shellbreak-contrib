@@ -8,9 +8,9 @@
   try {
     var savedUiTheme = localStorage.getItem('shellbreak.uiTheme');
     if (savedUiTheme === 'day' || savedUiTheme === 'night') document.documentElement.dataset.uiTheme = savedUiTheme;
-    } catch (e) {} document.write('<script src="src/locales/zh-CN.js?v=117"><\/script>' + (window.shellbreakPlatform && window.shellbreakPlatform.runtime === 'electron' && window.shellbreakPlatform.localizationEnabled === true ? '<script src="electron/locales/en-US.js?v=107"><\/script><script src="electron/locales/zh-TW.js?v=57"><\/script>' : '') + '<script src="src/i18n.js?v=4"><\/script>');
+    } catch (e) {} document.write('<script src="src/locales/zh-CN.js?v=121"><\/script>' + (window.shellbreakPlatform && window.shellbreakPlatform.runtime === 'electron' && window.shellbreakPlatform.localizationEnabled === true ? '<script src="electron/locales/en-US.js?v=111"><\/script><script src="electron/locales/zh-TW.js?v=61"><\/script>' : '') + '<script src="src/i18n.js?v=4"><\/script>');
 </script>
-  <link rel="stylesheet" href="css/main.css?v=399" data-page-node-id="jos3u2xHTl442XupCZ3nlQ">
+  <link rel="stylesheet" href="css/main.css?v=401" data-page-node-id="jos3u2xHTl442XupCZ3nlQ">
 </head>
 <body data-page-node-id="6EizOSKr1rrrICybgB8xui">
 <div class="atmosphere" id="atmosphere" aria-hidden="true">
@@ -397,13 +397,13 @@
      模块初始化期的异常，而初始化失败是最难从玩家截图看出来的那一类。
      错误进内存缓冲，玩家点「存档管理 → 复制诊断信息」时由 save-storage 拼进文本。 -->
 <script src="src/ui/error-log.js?v=1"></script>
-<script src="src/config.js?v=265"></script>
-<script src="src/config-catalog.js?v=21"></script>
-<script src="src/config-content.js?v=45"></script>
+<script src="src/config.js?v=268"></script>
+<script src="src/config-catalog.js?v=22"></script>
+<script src="src/config-content.js?v=46"></script>
 <script src="src/config-buildings.js?v=53"></script>
 <!-- 科技树数据层 + 玩法层。必须早于 state/economy/shell 的首次调用：
      state.migrateRun 要读 SB.TECHS 过滤老档科技，economy 每 tick 读 SB.tech.mul。 -->
-<script src="src/techs.js?v=165"></script>
+<script src="src/techs.js?v=166"></script>
 <script src="src/tech.js?v=144"></script>
 <!-- 市政数据层 + 玩法层。它读 tech.condMet 判鼓舞、被 economy 每 tick 当纯读数调用
      （晚于 economy.js 的**加载**也不要紧，那次调用是运行期才发生的），
@@ -412,14 +412,14 @@
 <script src="src/civics.js?v=155"></script>
 <!-- 传承（2026-11-11）：必须在 civics.js 之后（install() 运行时包装 SB.civic 的效果出口），
      且早于 state-migrate.js（读档白名单校验要用 isPoolCard）与 war.js（吞并发榜）。 -->
-<script src="src/heritage.js?v=3"></script>
+<script src="src/heritage.js?v=5"></script>
 <!-- 公司系统数据层（ERA6 市政《宏观经济学》解锁）：独立行业 / 名字池，无依赖，
      必须早于 game.js（泵里调 SB.pickCompanyNames）与 render.js（公司页读 SB.COMPANIES）。 -->
 <script src="src/companies.js?v=6"></script>
 <!-- 迁移 helper 先注册；state.js 在运行期把 freshRun / emptyPerks 模板注入它。 -->
 <script src="src/save-storage.js?v=12"></script>
-<script src="src/state-migrate.js?v=45"></script>
-<script src="src/state.js?v=207"></script>
+<script src="src/state-migrate.js?v=46"></script>
+<script src="src/state.js?v=208"></script>
 <!-- 硅基承续 · 十部位效果通道（2026-11-17）：只管跨周目器官等级 → 生产乘区的映射。
      必须排在 state.js（提供 SB.game.meta）之后、economy/workshop/shell/war 之前 ——
      那些文件在 tick 首帧就调 SB.veilFx.*，晚加载会在第一帧抛 undefined。 -->
@@ -441,26 +441,26 @@
 <script src="src/shell.js?v=120"></script>
 <script src="src/habitat.js?v=120"></script>
 <script src="src/folk.js?v=111"></script>
-<script src="src/war.js?v=32"></script>
-<script src="src/prestige.js?v=156"></script>
+<script src="src/war.js?v=33"></script>
+<script src="src/prestige.js?v=157"></script>
 <script src="src/challenges.js?v=47"></script>
 <script src="src/auto-research.js?v=2"></script>
 <!-- Renderer parts are classic global scripts, not ES modules: content/common/pane APIs
      must load before render.js, via SB.ui.renderContent / renderCommon / renderParts. -->
 <script src="src/ui/render-content.js?v=27"></script>
-<script src="src/ui/render-common.js?v=10"></script>
+<script src="src/ui/render-common.js?v=11"></script>
 <script src="src/ui/render-info.js?v=64"></script>
-<script src="src/ui/render-pane-research.js?v=60"></script>
-<script src="src/ui/render-pane-village.js?v=52"></script>
+<script src="src/ui/render-pane-research.js?v=61"></script>
+<script src="src/ui/render-pane-village.js?v=53"></script>
 <script src="src/ui/render-pane-folk.js?v=8"></script>
 <script src="src/ui/render-talent-tree.js?v=7"></script>
 <script src="src/ui/render-pane-meta.js?v=26"></script>
 <script src="src/ui/render-pane-challenges.js?v=44"></script>
 <script src="src/ui/render-pane-company.js?v=6"></script>
 <script src="src/ui/render-pane-faith.js?v=7"></script>
-<script src="src/ui/render-pane-war.js?v=24"></script>
+<script src="src/ui/render-pane-war.js?v=25"></script>
 <!-- 传承三选一浮层：状态只在 s.war.heritage，容器独立于 2 秒重画的面板。 -->
-<script src="src/ui/heritage-draft.js?v=2"></script>
+<script src="src/ui/heritage-draft.js?v=3"></script>
 <!-- 战争结果轻量提示（2026-11-11）：纯 UI 组件，只被结算点在运行期调用，
      不依赖加载顺序；放在战争面板之后便于对照。无 DOM 环境自动 no-op。 -->
 <script src="src/ui/war-toast.js?v=4"></script>
@@ -469,7 +469,7 @@
 <script src="src/ui/render-pane-workshop.js?v=31"></script>
 <script src="src/ui/render-environment.js?v=29"></script>
 <script src="src/ui/cosmic-finale.js?v=6"></script>
-<script src="src/ui/render.js?v=335"></script>
+<script src="src/ui/render.js?v=337"></script>
 <!-- 帷幕之后 · 飞升路径界面（2026-11-17）：外层三路径卡 + 内层弹窗 + 硅基装配台。
      加载早于 game.js；它对 SB.game 的读取都在运行期（点按钮时），无加载期依赖。 -->
 <script src="src/ui/veil-hub-ui.js?v=26"></script>
@@ -477,10 +477,10 @@
 <script src="src/ui/walk-panel.js?v=7"></script>
 <script src="src/ui/track-dock.js?v=15"></script>
 <script src="src/onboarding.js?v=2"></script>
-<script src="src/game.js?v=222"></script>
+<script src="src/game.js?v=223"></script>
 <script src="src/save-transfer.js?v=21"></script>
 <script src="src/redeem.js?v=6"></script>
-<script src="src/ui/input.js?v=204"></script>
+<script src="src/ui/input.js?v=205"></script>
 <script src="src/ai-strategy.js?v=97"></script>
 <script src="src/ui/theme.js?v=9"></script>
 <script src="src/ui/background.js?v=3"></script>

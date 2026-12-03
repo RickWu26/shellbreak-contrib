@@ -238,7 +238,11 @@
          * ⚠️ 追踪串带 `@lv`：等级一变（含挂机自动升级、离线补算）track-dock 会自动解除，
          *    否则挂机会把框永远钉在一个其实早已建成的目标上。 */
         var trackBtn = '';
-        if (!ok && !blocked && !canalCap && !maxReached) {
+        /* ⚠️ 2026-12-03：追踪钮两态同构（根治「升级按钮一会有一会没 → 整页重建 → 画面上下抖」）。
+         * 旧写法 `!ok` 时整块有/无 ⇒ 库存跨成本线时 liveSig 变化、巢穴页整块 innerHTML 重写。
+         * 现在只要这一级「可操作」（非前置门/封顶/灯塔钳制）就恒渲染，买得起时只挂
+         * `data-afford-hidden` 由 CSS 隐藏；真值切换交给 renderCommon.paintAffordState 原地做。 */
+        if (!blocked && !canalCap && !maxReached) {
           var _tkey = 'bld:' + b.id + '@' + lv;
           /* ⚠️ 2026-11-18（玩家报「同时追踪两个时按键又不变色」）：`s.track` 是**多目标串**
            * （`a|b|c`，见 track-dock.js 头注），`===` 只在「只追一个」时成立 ⇒ 追第二个的
@@ -247,7 +251,8 @@
           var _ton = (SB.ui.track && SB.ui.track.isTracked) ? SB.ui.track.isTracked('bld', b.id, s)
             : (s.track === _tkey);
           trackBtn = '<button type="button" class="btn track-toggle' + (_ton ? ' on' : '') + '"' +
-            ' data-track="bld:' + b.id + '" aria-pressed="' + (_ton ? 'true' : 'false') + '"' +
+            ' data-track="bld:' + b.id + '" data-afford-track="' + b.id + '" aria-pressed="' + (_ton ? 'true' : 'false') + '"' +
+            (ok ? ' data-afford-hidden="1"' : '') +
             ' title="' + htmlText(tr(_ton ? 'village.building.track.tracked.tooltip' : 'village.building.track.action.tooltip', null,
               _ton ? '已追踪：材料够了会在屏幕角落提示，点提示框可直接跳回来' : '追踪这个建筑：材料够了在屏幕角落提示你')) + '">' +
             htmlText(tr(_ton ? 'ui.track_dock.button.stop_tracking' : 'village.building.track.action.button', null, _ton ? '停止追踪' : '追踪')) + '</button>';
@@ -535,24 +540,29 @@
          * 数量与 track-dock / costOwnedTxt 走同一套存量取整和 enough 容差；
          * 前置未满足、等级封顶和灯塔等级钳制仍由原状态单独表达。 */
         var _shortfallHTML = '';
-        if (!ok && !blocked && !canalCap && !maxReached && SB.economy && SB.economy.enough) {
+        /* ⚠️ 2026-12-03：与追踪钮同源的两态同构改造。
+         * 旧写法 `!ok` 时整块有/无 ⇒ 跨成本线整页重建。现在只要这一级可操作就恒渲染容器，
+         * 且**成本里的每一项都渲染 span**（够的项文案为「还差 0 X」，容器隐藏时看不见），
+         * 项数不随 ok 变；ok 态只挂 data-afford-hidden 由 CSS 隐藏。 */
+        if (!blocked && !canalCap && !maxReached && SB.economy && SB.economy.enough) {
           var _shortfallItems = [], _shortKey, _storageCapBlocked = false;
           for (_shortKey in c) {
             if (!Object.prototype.hasOwnProperty.call(c, _shortKey) || !(c[_shortKey] > 0)) continue;
             var _shortHaveRaw = _shortKey === 'pop' ? s.pop : (s.res && s.res[_shortKey]);
             var _shortHave = (typeof _shortHaveRaw === 'number' && isFinite(_shortHaveRaw)) ? Math.floor(_shortHaveRaw) : 0;
-            var _shortIsEnough = SB.economy.enough(_shortHave, c[_shortKey]);
-            if (!_shortIsEnough && _shortKey !== 'pop' && SB.economy.capOf) {
+            /* 仓储超容警告是**结构性**的（成本 > 仓容，与库存多少无关），必须留在指纹里，
+             * 不能像差额那样抹平。所以它只按容量判定，不跟着 ok 翻转。 */
+            if (_shortKey !== 'pop' && SB.economy.capOf) {
               var _shortCap = SB.economy.capOf(s, _shortKey);
               if (typeof _shortCap === 'number' && isFinite(_shortCap) && c[_shortKey] > _shortCap + 1e-9) {
                 _storageCapBlocked = true;
-                continue;
               }
             }
-            if (_shortIsEnough) continue;
             /* 差额是**活数值**（攒资源时每 tick 都在变）。文案走 renderCommon.shortfallItemText
              * 这个唯一出口，再挂 data-live-short / data-live-need 让 paintLiveCost 原地改写；
-             * 不标记的话，只要有一行差额在动，整个巢穴页就每 2 秒整块重建（2026-11-16）。 */
+             * 不标记的话，只要有一行差额在动，整个巢穴页就每 2 秒整块重建（2026-11-16）。
+             * ⚠️ 2026-12-03：够的项也照样渲染（文案会是「还差 0 X」，容器隐藏时看不见），
+             *    使成本项数在 ok 翻转时恒定 —— 项数变了同样会触发整页重建。 */
             var _sfFn = SB.ui && SB.ui.renderCommon && SB.ui.renderCommon.shortfallItemText;
             var _sfTxt = _sfFn ? _sfFn(s, _shortKey, c[_shortKey]) : '';
             _shortfallItems.push('<span class="bld-shortfall-item" data-live-short="' + _shortKey +
@@ -561,7 +571,8 @@
           if (_storageCapBlocked) {
             _shortfallItems.unshift('<span class="bld-storage-cap-warning">' + htmlText(tr('village.building.storage_cap.insufficient')) + '</span>');
           }
-          if (_shortfallItems.length) _shortfallHTML = '<div class="bld-shortfalls">' + _shortfallItems.join('') + '</div>';
+          _shortfallHTML = '<div class="bld-shortfalls" data-afford-shortfalls="' + b.id + '"' +
+            (ok ? ' data-afford-hidden="1"' : '') + '>' + _shortfallItems.join('') + '</div>';
         }
         /* ERA10 市政（2026-10-20 · 虚境祭坛「每升一级按钮上就加一些血纹」）：
          * 血纹是**纯 CSS 装饰**（不做结算、不进 save）：按等级给行加 `void-lv-N`，
@@ -691,7 +702,7 @@
          * 进度条/缺料状态仍留在 bld-ops；仅移动已有的 ± 控件，不更改事件委托。 */
         var _inlineRunControlsHTML = siltpitBtn + terraVatBtn + workshopBtn + furnBtn + turbBtn + shopBtn + satBtn + ssBtn + biomatlabBtn + launchCtl + ringToggleBtn;
         var _bldOpsHTML = _lpLackHTML + launchProgressHTML + chronoStatusHTML + chronoActivationHTML;
-        zRows += '<div class="row ' + rowState + '"><div class="bld-main' + (buildingIconHTML ? ' has-building-icon' : '') + '">' + buildingIconHTML +
+        zRows += '<div class="row ' + rowState + '" data-afford-row="' + b.id + '"><div class="bld-main' + (buildingIconHTML ? ' has-building-icon' : '') + '">' + buildingIconHTML +
           '<div class="bld-copy"><div class="nm"><span class="bld-label"><button type="button" class="building-name" data-build-info="' + b.id +
           '" aria-haspopup="dialog" title="' + htmlText(tr('village.building.info.tooltip', { buildingName: dispName }, '查看' + dispName + '的效果与建造信息')) + '">' + htmlText(dispName) + '</button>' +
           ' <span class="tag" data-lv="' + b.id + '" title="' + htmlText(lvTitle) + '">' + htmlText(tr('village.building.level.label', { levelText: lvValueTxt }, '等级 ' + lvValueTxt)) + '</span>' +
@@ -702,7 +713,7 @@
           '<div class="ds">' + dispDesc + (blocked ? htmlText(tr('village.building.prerequisite.note', { requiredBuilding: neededName }, '（需先建成' + neededName + '）')) : '') +
           '</div></div></div>' +
           '<div class="buy-actions' + (autoBtn ? ' has-auto-toggle' : '') + (trackBtn ? ' has-track' : '') + '">' + _shortfallHTML + autoBtn +
-          '<button class="btn buy" data-build="' + b.id + '"' + (ok && !blocked && !canalCap && !maxReached ? '' : ' disabled') + '><span class="bld-action-label">' + label + '</span></button>' +
+          '<button class="btn buy" data-build="' + b.id + '" data-afford-buy="' + b.id + '"' + (ok && !blocked && !canalCap && !maxReached ? '' : ' disabled') + '><span class="bld-action-label">' + label + '</span></button>' +
           trackBtn + '</div></div>';
         zShown++;
       }

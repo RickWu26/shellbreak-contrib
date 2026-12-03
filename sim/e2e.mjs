@@ -62,6 +62,10 @@ import { run as runAscensionFinale } from './e2e-suites/ascension-finale.mjs';
  * heritage-draft.js，不依赖 e2e 共享的 no-op 假 DOM（那个桩的 removeChild 是空实现，
  * 正是当初漏掉本 bug 的原因）。 */
 import { run as runHeritageClearNodes } from './e2e-suites/heritage-clearnodes.mjs';
+/* 2026-12-01：击退终末危机的 ERA9–11 金卡传承（自带独立沙箱，不改全量 bot 状态）。 */
+import { run as runCrisisLegacy } from './e2e-suites/crisis-legacy.mjs';
+/* 2026-12-03：传承重抽次数（看广告 +3 / 星屑节点发新榜 +1 / 飞升清账）。共享 SB + finally 还原。 */
+import { run as runHeritageReroll } from './e2e-suites/heritage-reroll.mjs';
 
 const errors = [];
 const checks = [];
@@ -3123,6 +3127,10 @@ runMilitaryPerks({ SB, check, noop });
 runVeil({ SB, check });
 /* 2026-11-25：升维终局 + 轮回商店详情气泡（只读断言，不改 meta / 不触发演出）。 */
 runAscensionFinale({ SB, check, fs, path, ROOT, sandbox });
+/* 2026-12-01：天灾金卡传承。自带 loadNoDom 独立沙箱，放在全量最尾部不污染 bot。 */
+runCrisisLegacy({ check });
+/* 2026-12-03：传承重抽。放在全量最尾部，所有写入在套件内快照还原。 */
+runHeritageReroll({ SB, check });
 console.log('\n================ 汇总 ================');
 // B 档基线：首局（原始时代 → 破冰重置）挂机 8-14 小时 —— 全局标定，默认挂起
 defer('单局时长落在 8-14 小时', runHours >= 8 && runHours <= 14, runHours.toFixed(2) + 'h');

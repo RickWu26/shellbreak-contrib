@@ -80,6 +80,19 @@
 .heritage-card .btn{width:100%;margin-top:auto;padding:6px 10px;font-size:11px}
 .heritage-card-pick:active{filter:brightness(1.2)}
 
+/* 重抽操作条（2026-12-03）：次数 + 重抽 + 看广告。flex-wrap 保证窄屏不横向溢出。 */
+.heritage-draft-reroll{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:11px;padding:9px 10px;
+  border:1px solid var(--line);border-radius:9px;background:var(--panel);
+}
+.heritage-reroll-count{margin-right:auto;color:var(--cyan);font-size:12px;font-weight:700}
+.heritage-reroll-btn,.heritage-reroll-ad{padding:6px 12px;font-size:11.5px;white-space:nowrap}
+.heritage-reroll-btn:disabled{opacity:.45;cursor:not-allowed}
+.heritage-reroll-ad{border-color:rgba(245,205,107,.5)}
+html[data-ui-theme="day"] .heritage-draft-reroll{background:#eef4ef;border-color:rgba(48,111,122,.3)}
+html[data-ui-theme="day"] .heritage-reroll-count{color:#1b6f7d}
+
 .heritage-draft-later{
   display:block;margin:12px auto 0;padding:6px 18px;
   border:1px solid var(--line);border-radius:8px;
@@ -136,6 +149,38 @@ html[data-ui-theme="day"] .heritage-card-stage,
 html[data-ui-theme="day"] .heritage-effective{color:#1b6f7d}
 html[data-ui-theme="day"] .heritage-card-stage{border-color:rgba(27,111,125,.5)}
 html[data-ui-theme="day"] .heritage-status{background:#eef4ef;border-color:rgba(48,111,122,.3)}
+
+/* ── 天灾金卡（2026-12-01）─────────────────────────────────────────────
+ * 击退终末危机后从 ERA9–11 抽到的传承用金色底，与吞并得到的青色卡区分。
+ * 只改底色/描边，不改布局；日间主题单独给深金字保证可读性。 */
+.heritage-card.is-gold{
+  border-color:rgba(245,205,107,.58);
+  background:linear-gradient(155deg,rgba(245,205,107,.20),var(--panel2) 70%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 14px rgba(245,205,107,.13);
+}
+.heritage-card.is-gold::before{background:var(--gold);opacity:1}
+.heritage-card.is-gold .heritage-card-stage{
+  border-color:rgba(245,205,107,.65);color:var(--gold);background:rgba(245,205,107,.12);
+}
+.heritage-card.is-gold .heritage-effective{
+  background:rgba(245,205,107,.12);border-color:rgba(245,205,107,.5);color:var(--gold);
+}
+.heritage-draft.is-gold{border-color:rgba(245,205,107,.5)}
+.heritage-draft.is-gold .heritage-draft-mark,
+.heritage-draft.is-gold .heritage-draft-stage{color:var(--gold)}
+.heritage-crisis-note{
+  padding:10px 12px;margin-bottom:10px;border:1px dashed rgba(245,205,107,.5);
+  border-radius:9px;color:var(--gold);font-size:12px;line-height:1.5;
+}
+html[data-ui-theme="day"] .heritage-card.is-gold{
+  background:linear-gradient(155deg,rgba(214,164,42,.20),#fbf6e8 72%);
+  border-color:rgba(168,122,16,.45);
+}
+html[data-ui-theme="day"] .heritage-card.is-gold .heritage-card-stage,
+html[data-ui-theme="day"] .heritage-card.is-gold .heritage-effective,
+html[data-ui-theme="day"] .heritage-crisis-note,
+html[data-ui-theme="day"] .heritage-draft.is-gold .heritage-draft-mark,
+html[data-ui-theme="day"] .heritage-draft.is-gold .heritage-draft-stage{color:#8a6408}
 /* ⚠️ 上面 border-color 是简写，会把 .is-pending 的 border-left-color 一起冲掉；
  *    另外 var(--amber) 亮黄配浅底不可读（war-toast 日间主题踩过同类坑）⇒ 显式补回。 */
 html[data-ui-theme="day"] .heritage-status.is-pending{border-left-color:#d99a2b}
@@ -157,6 +202,9 @@ html[data-ui-theme="day"] .heritage-draft-x{color:#3d5f68}
   .heritage-card-name{font-size:13px}
   .heritage-card-desc{font-size:11px}
   .heritage-status .btn{margin-left:0}
+  .heritage-draft-reroll{padding:8px;gap:6px}
+  .heritage-reroll-count{width:100%;margin-right:0}
+  .heritage-reroll-btn,.heritage-reroll-ad{flex:1 1 120px;padding:7px 8px}
 }
 @media (prefers-reduced-motion:reduce){
   .heritage-draft{animation:none}

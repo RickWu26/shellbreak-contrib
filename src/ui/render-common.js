@@ -234,6 +234,55 @@
     var amount = SB.economy && SB.economy.fmtAmt ? SB.economy.fmtAmt(deficit) : String(deficit);
     return tr('village.building.shortfall.item', { amount: amount, resourceName: name });
   }
+  /* ── 建筑行「够 / 不够」状态的原地回填（2026-12-03）────────────────────────
+   * 根因：库存跨成本线时 ok 翻转，带出四处 DOM 差异（按钮 disabled、行 is-ready /
+   * is-unaffordable、缺料条有无、追踪钮有无），liveSig 抹不平 ⇒ 整页 innerHTML 重写，
+   * 玩家看到「升级」按钮闪一下、整屏上下抖。生成端已把四处改成两态同构（恒渲染 +
+   * data-afford-hidden），这里在每一趟 renderPanes 末尾按**当前** s 把真值写回原地节点。
+   * ⚠️ 判据只走 SB.economy.canAfford / costOf 这一处，绝不在这里另写一份成本口径；
+   *    前置门 / 封顶 / 灯塔钳制属结构性状态（变化时会正常重建），这里不重算、只读行上
+   *    已有的 is-blocked / is-maxed，避免回填与首绘两套账。
+   * ⚠️ 假 DOM（e2e）没有 querySelectorAll：typeof 直接返回，绝不抛错。 */
+  function paintAffordState(s) {
+    if (!s) return;
+    var doc = (typeof document !== 'undefined') ? document : (root ? root.document : null);
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    var rows;
+    try { rows = doc.querySelectorAll('#pane-village [data-afford-row]'); }
+    catch (e) { return; }
+    if (!rows || !rows.length) return;
+    var eco = SB.economy || {};
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var id = row.getAttribute && row.getAttribute('data-afford-row');
+      if (!id || !eco.costOf || !eco.canAfford) continue;
+      var c = eco.costOf(s, id);
+      var ok = !!eco.canAfford(s, c);
+      var cn = (row.className || '');
+      var structuralBlock = /(?:^|\s)is-(?:blocked|maxed)(?:\s|$)/.test(cn);
+      var canBuy = ok && !structuralBlock;
+      /* 行 class */
+      if (row.classList) {
+        row.classList.toggle('is-ready', canBuy);
+        row.classList.toggle('is-unaffordable', !ok && !structuralBlock);
+      }
+      /* 购买按钮 disabled */
+      var btn = row.querySelector ? row.querySelector('[data-afford-buy="' + id + '"]') : null;
+      if (btn && 'disabled' in btn) btn.disabled = !canBuy;
+      /* 缺料条 / 追踪钮：买得起时隐藏（属性化，CSS 负责 display:none） */
+      var sf = row.querySelector ? row.querySelector('[data-afford-shortfalls]') : null;
+      if (sf) {
+        if (ok) sf.setAttribute('data-afford-hidden', '1');
+        else sf.removeAttribute('data-afford-hidden');
+      }
+      var tk = row.querySelector ? row.querySelector('[data-afford-track]') : null;
+      if (tk) {
+        if (ok) tk.setAttribute('data-afford-hidden', '1');
+        else tk.removeAttribute('data-afford-hidden');
+        /* 追踪态本身（on / aria-pressed / tooltip）跟着 s.track 变，属另一条判据，不动 */
+      }
+    }
+  }
   function paintLiveCost(s) {
     if (!s) return;
     var doc = (typeof document !== 'undefined') ? document : (root ? root.document : null);
@@ -364,6 +413,7 @@
   common.happyBonusNote = happyBonusNote;
   common.shortfallItemText = shortfallItemText;
   common.paintLiveCost = paintLiveCost;
+  common.paintAffordState = paintAffordState;
   common.treeIconHTML = treeIconHTML;
   common.happyPanelHTML = happyPanelHTML;
   common.paintHappy = paintHappy;
