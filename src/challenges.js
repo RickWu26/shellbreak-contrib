@@ -64,7 +64,7 @@
         { label: '8 小时档', cap: 8 * 60 * 60 },
         { label: '4 小时档', cap: 4 * 60 * 60 }
       ] },
-    { id: 'drift_terra', achievementKey: 'driftTerra', name: '流浪泰拉', icon: '🪐', badge: 'assets/challenges/challenge-drift_terra-v3.png?v=2', kind: '单次挑战',
+    { id: 'drift_terra', achievementKey: 'driftTerra', name: '流浪泰拉', icon: '🪐', badge: 'assets/challenges/challenge-drift_terra-v3-badge.webp', kind: '单次挑战',
       summary: '泰拉脱离轨道流浪，严冬将至。',
       rule: '寒流季必定冰封且持续时间 ×2；太阳帆热液能产出 ×0.5。允许烧暖石；建成星核炉芯后解除冰封。',
       reward: '永久暖流季全产 +30% · 寒流季时长 ×0.5 · G.E.E.K 环境改造时间 ×0.5',
@@ -101,13 +101,13 @@
        * 「通关时海有多脏」，峰值会随经营风格抖动，不可比。 */
       rankKey: 'pollution', rankValue: function (s) { return Math.round(s.pollution || 0); },
       tiers: [{ label: '海渊澄明', cap: null }] },
-    { id: 'anarchy', achievementKey: 'challengeAnarchy', name: '安那其主义', icon: '⚑', badge: 'assets/challenges/challenge-anarchy.png', kind: '终局挑战',
+    { id: 'anarchy', achievementKey: 'challengeAnarchy', name: '安那其主义', icon: '⚑', badge: 'assets/challenges/challenge-anarchy-badge.webp', kind: '终局挑战',
       summary: '废除政策卡制度，只留下虚境信仰。',
       rule: '全程不得装备政策卡；「轮回之终末」是唯一例外。',
       reward: '永久星屑获取 +10% · 所有政体 +1 万能政策槽',
       goal: { t: 'dyson' }, goalText: '完成戴森球工程（达成虚境飞升亦算）',
       tiers: [{ label: '无政府纪元', cap: null }] },
-    { id: 'good_old_days', achievementKey: 'challengeGoodOldDays', name: '美好旧日', icon: '⌛', badge: 'assets/challenges/challenge-good-old-days.png', kind: '终局挑战',
+    { id: 'good_old_days', achievementKey: 'challengeGoodOldDays', name: '美好旧日', icon: '⌛', badge: 'assets/challenges/challenge-good-old-days-badge.webp', kind: '终局挑战',
       summary: '始终保持酋邦制，沿用最初的社会秩序。',
       rule: '全程保持酋邦制；本挑战豁免要求采用多槽或指定政体的科技、市政门槛。',
       reward: '永久星屑获取 +10% · 解锁已采用政体的被动卡',
@@ -117,13 +117,13 @@
           SB.civic.unlockAdoptedGovPassiveCards(meta, s.govAdopted);
       },
       tiers: [{ label: '旧制永存', cap: null }] },
-    { id: 'three_launch_sites', achievementKey: 'challengeThreeLaunchSites', name: '三地发射网', icon: '🚀', badge: 'assets/challenges/challenge-three-launch-sites.png', kind: '终局挑战',
+    { id: 'three_launch_sites', achievementKey: 'challengeThreeLaunchSites', name: '三地发射网', icon: '🚀', badge: 'assets/challenges/challenge-three-launch-sites-badge.webp', kind: '终局挑战',
       summary: '三座行星发射场都要扩建到十一级。',
       rule: '戴森球竣工时，欧罗巴、泰拉、恩克拉多斯发射场都必须达到 11 级。',
       reward: '永久星屑获取 +10% · 三座发射场热液能消耗 -10%',
       goal: { t: 'dysonLaunchSites' }, goalText: '戴森球竣工时三座轨道发射场都达到 11 级（虚境飞升亦算）',
       tiers: [{ label: '三地并举', cap: null }] },
-    { id: 'eternity_moment', achievementKey: 'challengeEternityMoment', name: '掌控永远与须臾程度的能力', icon: '☾', badge: 'assets/challenges/challenge-eternity-moment.png', kind: '三档终局挑战',
+    { id: 'eternity_moment', achievementKey: 'challengeEternityMoment', name: '掌控永远与须臾程度的能力', icon: '☾', badge: 'assets/challenges/challenge-eternity-moment-badge.webp', kind: '三档终局挑战',
       summary: '研究与终局工程目标依档位提高五、十或二十倍。',
       rule: '科技与市政研究点成本乘以本档倍率；冰壳厚度、星空探索、太阳帆和戴森节点目标也乘以本档倍率。尤里卡、前置条件与科技额外材料成本不变。',
       rewards: [
@@ -216,7 +216,7 @@
      *   六项都带 ascension:true，供 ascensionTierCount 计入「每档 +10% 飞升点」通用奖励
      *   （挂 prestige.veilPeriod().points，绝不碰轮回点的 challengePointMul）。
      *   平台榜单 / 成就 ID 均暂不建：不填 rankKey（不提交不存在的榜）；achievementKey 只记本地账本。 */
-    { id: 'veil_rush', achievementKey: 'challengeVeilRush', name: '飞升竞速', icon: '⏳', badge: 'assets/challenges/challenge-veil-sprint-illustrated.png', kind: '三档限时挑战',
+    { id: 'veil_rush', achievementKey: 'challengeVeilRush', name: '飞升竞速', icon: '⏳', badge: 'assets/challenges/challenge-veil-sprint-illustrated-badge.webp', kind: '三档限时挑战',
       timed: true, ascension: true,
       summary: '在计时归零前研成《掀起帘幕》；退出游戏后计时仍继续。',
       rule: '从开始挑战起按现实时间计时，离线时间也计入；超时后本档不能领取竞速奖励。',
@@ -227,7 +227,7 @@
         { label: '16 小时档', cap: 16 * 60 * 60 },
         { label: '8 小时档', cap: 8 * 60 * 60 }
       ] },
-    { id: 'veil_abyss', achievementKey: 'challengeVeilAbyss', name: '飞升苦旅', icon: '⛓', badge: 'assets/challenges/challenge-veil-abyss-illustrated.png', kind: '三档挑战',
+    { id: 'veil_abyss', achievementKey: 'challengeVeilAbyss', name: '飞升苦旅', icon: '⛓', badge: 'assets/challenges/challenge-veil-abyss-illustrated-badge.webp', kind: '三档挑战',
       ascension: true,
       summary: '全产出被压低，仍需一路研成《掀起帘幕》。',
       rule: '本轮全产出降低，直至研成《掀起帘幕》。',
@@ -238,7 +238,7 @@
         { label: '第二档', cap: 0.40 },
         { label: '第三档', cap: 0.60 }
       ] },
-    { id: 'veil_starve', achievementKey: 'challengeVeilStarve', name: '宇宙空洞', icon: '🕳', badge: 'assets/challenges/challenge-veil-starve-illustrated.png', kind: '三档挑战',
+    { id: 'veil_starve', achievementKey: 'challengeVeilStarve', name: '宇宙空洞', icon: '🕳', badge: 'assets/challenges/challenge-veil-starve-illustrated-badge.webp', kind: '三档挑战',
       ascension: true,
       summary: '星屑结算收益被压低，仍需一路研成《掀起帘幕》。',
       rule: '本轮破壳星屑结算收益降低，直至研成《掀起帘幕》。',
@@ -256,21 +256,21 @@
      * ⚠️ 档数：无神论 / 动荡年代为**单档固定**（tiers 一条 cap:null，各贡献飞升点 +0.1），
      *    繁盛市场为三档（cap 0.3/0.5/0.7，+0.3）——用户 17:44 拍「1和5哪来的三档」。
      * ⚠️ badge 暂用已存在的 veil 图标占位（用户将出图）：出图后按文档文件名替换三处 badge。 */
-    { id: 'veil_nofaith', achievementKey: 'challengeVeilNoFaith', name: '无神论', icon: '🚫', badge: 'assets/challenges/challenge-veil-nofaith-illustrated.png', kind: '终局挑战',
+    { id: 'veil_nofaith', achievementKey: 'challengeVeilNoFaith', name: '无神论', icon: '🚫', badge: 'assets/challenges/challenge-veil-nofaith-illustrated-badge.webp', kind: '终局挑战',
       ascension: true,
       summary: '弃绝一切信条与信仰之助，以无神之身抵达帘幕之后。',
       rule: '全程不得装备任何信条；信仰的两条全产加成（局内存量档 + 跨局旧日信仰档）均失效。',
       reward: '永久信仰产出 +50% · 信条抽选多一个候选（三选一变四选一）',
       goal: { t: 'veil' }, goalText: '掀起帘幕，完成飞升',
       tiers: [{ label: '完成挑战', cap: null }] },
-    { id: 'veil_turmoil', achievementKey: 'challengeVeilTurmoil', name: '动荡年代', icon: '🌊', badge: 'assets/challenges/challenge-veil-turmoil-illustrated.png', kind: '终局挑战',
+    { id: 'veil_turmoil', achievementKey: 'challengeVeilTurmoil', name: '动荡年代', icon: '🌊', badge: 'assets/challenges/challenge-veil-turmoil-illustrated-badge.webp', kind: '终局挑战',
       ascension: true,
       summary: '在最深的动荡里，依然把文明推向群星。',
       rule: '幸福度恒为最低档（动荡 ×0.80），奢侈品与奇观均无法抬升；直至研成《掀起帘幕》。',
       reward: '永久幸福度 +1',
       goal: { t: 'veil' }, goalText: '掀起帘幕，完成飞升',
       tiers: [{ label: '完成挑战', cap: null }] },
-    { id: 'veil_cramped', achievementKey: 'challengeVeilCramped', name: '繁盛市场今在此', icon: '🏪', badge: 'assets/challenges/challenge-veil-cramped-illustrated.png', kind: '三档挑战',
+    { id: 'veil_cramped', achievementKey: 'challengeVeilCramped', name: '繁盛市场今在此', icon: '🏪', badge: 'assets/challenges/challenge-veil-cramped-illustrated-badge.webp', kind: '三档挑战',
       ascension: true,
       summary: '仓廪逼仄偏要开成繁盛市场，把有限空间用到极致。',
       rule: '全部有上限资源的仓储上限 −30% / −50% / −70%（科研点等无上限资源不受影响）。',

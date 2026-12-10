@@ -49,16 +49,16 @@ def allowed_asset(rel: Path) -> bool:
     if path in {
         "brand/logo-shell-sun.webp",
         "ui-era/early.webp",
-        "achievements/achievement-earned-medal-v1.webp",
-        "achievements/achv-first-rebirth.webp",
-        "achievements/achv-shell-break.webp",
-        "achievements/achv-cold.webp",
-        "achievements/achv-small.webp",
-        "achievements/achv-science.webp",
-        "achievements/achv-religion.webp",
-        "achievements/achv-tech-all.webp",
-        "achievements/achv-civic-all.webp",
-        "achievements/achv-star-complete.webp",
+        "achievements/achievement-earned-medal-v1-badge.webp",
+        "achievements/achv-first-rebirth-badge.webp",
+        "achievements/achv-shell-break-badge.webp",
+        "achievements/achv-cold-badge.webp",
+        "achievements/achv-small-badge.webp",
+        "achievements/achv-science-badge.webp",
+        "achievements/achv-religion-badge.webp",
+        "achievements/achv-tech-all-badge.webp",
+        "achievements/achv-civic-all-badge.webp",
+        "achievements/achv-star-complete-badge.webp",
     }:
         return True
     if rel.parts[0] in {"resource-icons", "talent-icons", "company-icons"}:

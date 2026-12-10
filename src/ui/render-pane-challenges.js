@@ -465,7 +465,7 @@
       var goalText = definitionText(d, 'goalText');
       h += '<article class="challenge-card' + (isActive ? ' is-active' : '') + (exhausted ? ' is-complete' : '') + '">';
       h += '<header class="challenge-card-head"><span class="challenge-icon" aria-hidden="true"><img src="' + d.badge + '" alt="">' +
-        (exhausted ? '<img class="challenge-completion-medal" src="assets/challenges/challenge-completion-medal-v1.png" alt="">' : '') + '</span>' +
+        (exhausted ? '<img class="challenge-completion-medal" src="assets/challenges/challenge-completion-medal-v1-badge.webp" alt="">' : '') + '</span>' +
         '<div class="challenge-card-name"><h3>' + challengeName + '</h3><small>' + definitionText(d, 'kind') + ' · ' + summary + '</small></div>' +
         '<span class="challenge-status' + (exhausted ? ' done' : activeTimedOut ? ' failed' : isActive ? ' active' : gateBlocked ? ' locked' : '') + '">' + status + '</span></header>';
       h += '<div class="challenge-card-rule"><div class="challenge-rule-item"><small>' + tr('ui.challenge.run.restrictions', {}, '本轮限制') +
@@ -681,7 +681,7 @@
       : '<i class="achv-item-badge" aria-hidden="true">' + (def.bld ? '◈' : '★') + '</i>';
     var h = '<div class="achv-item' + (earned ? ' is-earned' : '') + (def.key === 'voidEnd' ? ' is-void-ending' : '') + '">';
     h += '<span class="achv-item-icon">' + icon + (earned
-      ? '<img class="achv-earned-medal" src="assets/achievements/achievement-earned-medal-v1.png" alt="" aria-hidden="true">'
+      ? '<img class="achv-earned-medal" src="assets/achievements/achievement-earned-medal-v1-badge.webp" alt="" aria-hidden="true">'
       : '') + '</span>';
     h += '<div class="achv-item-body"><b>' + title + '</b><small>' + description + '</small>';
     if (prog) {
