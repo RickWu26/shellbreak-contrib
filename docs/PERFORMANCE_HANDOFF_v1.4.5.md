@@ -7,14 +7,14 @@
 | `6d13d965` | 2026-12-10 工作开始时的上游 `tl38t/shellbreak`，游戏内版本 Ver1.4.5 |
 | `987138c` | 第一轮终点。早期离线、资源栏和星图已完成，可用来衡量第二轮的增量收益 |
 | `15f0b66` | 第二轮终点，也是下文结果对应的代码。此后的提交仅更新交接文档 |
-| `codex/efficiency` | GitHub 上的候选分支，位于 RickWu26/shellbreak。目标分支为 tl38t/shellbreak 的 master |
+| `codex/efficiency` | GitHub 上的候选分支，位于 RickWu26/shellbreak-contrib。目标分支为 tl38t/shellbreak 的 master |
 
 ## 一、在原作者的 Windows 仓库接手
 
 从已有的 Shellbreak 克隆进入仓库根目录，在 PowerShell 取回 PR 分支并创建独立工作树。
 
 ```powershell
-git fetch https://github.com/RickWu26/shellbreak.git refs/heads/codex/efficiency:refs/heads/review/shellbreak-perf-145
+git fetch https://github.com/RickWu26/shellbreak-contrib.git refs/heads/codex/efficiency:refs/heads/review/shellbreak-perf-145
 git log --oneline --reverse 6d13d965..review/shellbreak-perf-145
 git diff --stat 6d13d965..review/shellbreak-perf-145
 git worktree add ..\shellbreak-perf-review review/shellbreak-perf-145
