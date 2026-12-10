@@ -230,12 +230,109 @@
   loadBuildingIconPreference();
 
 
+  // Material and base inventories have independent unlock orders.
+  var resourceGrids = new WeakMap();
+
+  function resourceRateMarkup(rate) {
+    if (Math.abs(rate) < 0.005 || !rate) return '';
+    var number = SB.economy.fmtAbbr(rate, Math.abs(rate) >= 100 ? Math.round(rate) : rate.toFixed(2));
+    return '<i class="rate ' + (rate > 0 ? 'up">+' : 'down">') + number + '/s</i>';
+  }
+
+  function resourceCardMarkup(row) {
+    var data = row.raw == null ? '' : ' data-res="' + row.key + '" data-raw="' + row.raw + '"';
+    return '<div class="' + row.cls + '" data-res-detail="' + row.key + '">' +
+      '<img class="res-icon" src="assets/resource-icons/' + row.key + '.png?v=2" alt="" aria-hidden="true" width="48" height="48" decoding="async">' +
+      '<div class="res-content"><b' + data + '>' + row.amount + row.cap + '</b>' +
+      '<span class="res-details"><span class="res-label"><span class="res-name">' + htmlText(row.name) +
+      '</span></span>' + row.notes + '</span></div></div>';
+  }
+
+  // Only optional notes (cap, production rates and luxury tips) contain markup.
+  // Keep the existing elements and text nodes while their shape is the same.
+  function updateResourceNotes(parent, current, source) {
+    while (source) {
+      var next = current && current.nextSibling;
+      if (!current || current.nodeName !== source.nodeName) {
+        parent.insertBefore(source.cloneNode(true), current);
+        if (current) parent.removeChild(current);
+      } else if (source.nodeType === 3) {
+        if (current.data !== source.data) current.data = source.data;
+      } else {
+        if (current.className !== source.className) current.className = source.className;
+        var title = source.getAttribute('title');
+        if (current.getAttribute('title') !== title) {
+          if (title == null) current.removeAttribute('title');
+          else current.setAttribute('title', title);
+        }
+        updateResourceNotes(current, current.firstChild, source.firstChild);
+      }
+      current = next;
+      source = source.nextSibling;
+    }
+    while (current) {
+      var rest = current.nextSibling;
+      parent.removeChild(current);
+      current = rest;
+    }
+  }
+
+  function patchResourceCard(cell, row, template) {
+    var old = cell.last;
+    if (row.cls !== old.cls) cell.box.className = row.cls;
+    if (row.raw !== old.raw) cell.amount.setAttribute('data-raw', row.raw);
+    if (row.amount !== old.amount) cell.amount.firstChild.data = row.amount;
+    if (row.name !== old.name) cell.name.textContent = row.name;
+    if (row.cap !== old.cap) {
+      template.innerHTML = row.cap;
+      updateResourceNotes(cell.amount, cell.amount.firstChild.nextSibling, template.content.firstChild);
+    }
+    if (row.notes !== old.notes) {
+      template.innerHTML = row.notes;
+      updateResourceNotes(cell.details, cell.details.firstChild.nextSibling, template.content.firstChild);
+    }
+    cell.last = row;
+  }
+
+  function paintResourceGrid(host, rows) {
+    if (!host) return;
+    // String-only render hosts (including the simulations) use the same markup.
+    if (!host.ownerDocument || !host.insertBefore) {
+      host.innerHTML = rows.map(resourceCardMarkup).join('');
+      return;
+    }
+    var grid = resourceGrids.get(host);
+    if (!grid) {
+      grid = { cells: new Map(), template: host.ownerDocument.createElement('template') };
+      resourceGrids.set(host, grid);
+    }
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var cell = grid.cells.get(row.key);
+      if (!cell) {
+        grid.template.innerHTML = resourceCardMarkup(row);
+        var box = grid.template.content.firstElementChild;
+        cell = { box: box, amount: box.querySelector('b'), name: box.querySelector('.res-name'),
+          details: box.querySelector('.res-details'), last: row };
+        grid.cells.set(row.key, cell);
+      } else {
+        patchResourceCard(cell, row, grid.template);
+      }
+      if (host.children[i] !== cell.box) host.insertBefore(cell.box, host.children[i] || null);
+    }
+    while (host.children.length > rows.length) {
+      var unused = host.lastElementChild;
+      grid.cells.delete(unused.getAttribute('data-res-detail'));
+      host.removeChild(unused);
+    }
+  }
+
   function renderRes() {
     var s = res(), g = el('res');
     if (!s || !g) return;
     var need = SB.economy.foodUse(s);
     var rate = SB.economy.rates(s);   // 与 tick 同一套公式的净速率，见 economy.rates
-    var htmlBase = '', htmlCraft = '';
+    var baseRows = [], craftRows = [];
     for (var k in SB.RESS) {
       /* ⚠️ 2026-09-28 信仰面板 gate：信仰资源行只在《神学》完成后出现（用户规格
        *    「研究神学之后就开启信仰面板」）。神学前信仰恒为 0 也没地方显示，
@@ -261,20 +358,16 @@
       /* 总获得速率（净值/秒）：正绿负红，0 不显示。中间资源（珊瑚/矿砂被加工
        * 转走、燃料被祭坛烧掉）净值可能是负的——这正是要暴露给玩家的信息。 */
       var r = rate[k] || 0;
-      var rateTxt = '';
-      if (Math.abs(r) >= 0.005) {
-        var sign = r > 0 ? '+' : '';
-        /* 计数单位与存量/上限同源（2026-11-09）：≥1e4 走 economy.fmtAbbr 的 k/M/B/T 阶梯，
-         * 回落仍用原来的两档精度（≥100 取整、否则两位小数）—— +0.03/s 不能被压成 +0.0/s。 */
-        rateTxt = '<i class="rate' + (r > 0 ? ' up' : ' down') + '">' + sign +
-          SB.economy.fmtAbbr(r, Math.abs(r) >= 100 ? Math.round(r) : r.toFixed(2)) + '/s</i>';
-      }
+      var rateTxt = resourceRateMarkup(r);
       var faithBonusTxt = '';
       if (k === 'faith') {
         /* 信仰行的「全产 +X%」：让玩家一眼看到信仰存量换来的全局产出加成
          *   （economy.faithAllMul，10→+1% / 100→+2% / 1000→+3%）。faith<10 时不显示（加成为 0）。 */
         var fam = SB.economy.faithAllMul(s);
-        if (fam > 1) faithBonusTxt = ' <i class="rate up">全产+' + Math.round((fam - 1) * 100) + '%</i>';
+        if (fam > 1) {
+          var percent = Math.round((fam - 1) * 100);
+          faithBonusTxt = ' <i class="rate up">' + htmlText(tr('ui.res.faith.all_prod_short', { percent: percent }, '全产+' + percent + '%')) + '</i>';
+        }
       }
       /* 奢侈品行的「产 X · 耗 Y」小字（2026-10-05 用户拍板）：净速率会被**需求封顶** ——
        *   供给涨了之后净值停在 min(S,D) 那一档不动，玩家会以为购买项（奢侈品契/马具/马镫…）没生效。
@@ -311,9 +404,9 @@
             ? '按幸福 ' + LL.mechH.toFixed(2) + ' 计，已剔市政/奇观/卡的 ' + (LL.bonus > 0 ? '+' : '') + LL.bonus.toFixed(2)
             : '计价已到底线，已剔市政/奇观/卡的 ' + (LL.bonus > 0 ? '+' : '') + LL.bonus.toFixed(2));
         }
-        luxTxt = '<i class="sd"' + (_luxTip ? ' title="' + _luxTip + '"' : '') + '>产 ' +
-          '<span class="lux-out">' + LL.out.toFixed(2) + '</span> · 耗 ' +
-          '<span class="lux-burn">' + LL.burn.toFixed(2) + '</span></i>';
+        luxTxt = '<i class="sd"' + (_luxTip ? ' title="' + htmlText(_luxTip) + '"' : '') + '>' +
+          htmlText(tr('ui.res.luxury.out_short', null, '产')) + ' <span class="lux-out">' + LL.out.toFixed(2) +
+          '</span> · ' + htmlText(tr('ui.res.luxury.burn_short', null, '耗')) + ' <span class="lux-burn">' + LL.burn.toFixed(2) + '</span></i>';
         hideRate = true;
         /* ④ 手机端 ⓘ：解释文本只挂一次（ⓘ 的 title），点按时由 showHoverInfo 读出弹浮层。
          * 桌面端 ⓘ 不显示（CSS 门控），.sd 的原生 title hover 照旧 —— 两端同一份文本。 */
@@ -333,46 +426,22 @@
       }
       /* 标签行顺序（2026-10-21 用户要求）：名称 → 产/耗 → 净值 → 全产加成。
        * 奢侈品行 hideRate=true ⇒ 不重复净值（净 = 产 − 耗，见上面 ③）。 */
-      var resourceIcon = '<img class="res-icon" src="assets/resource-icons/' + k + '.png?v=2" alt="" aria-hidden="true" width="48" height="48" decoding="async">';
-      /* data-res-detail：整格可点 ⇒ 弹「存量/上限 + 净值 + 产出消耗分项」面板
-       * （2026-10-29 用户：只给数值）。委托在 input.js，重画不丢监听。 */
-      var row = '<div class="' + cls + '" data-res-detail="' + k + '">' + resourceIcon + '<div class="res-content"><b data-res="' + k + '" data-raw="' + (+v).toFixed(2) + '">' +
-        SB.economy.fmtAmt(v) + capTxt + '</b><span class="res-details"><span class="res-label"><span class="res-name">' + rowName + '</span></span>' + luxTxt + (hideRate ? '' : rateTxt) +
-        faithBonusTxt + tipBtn + '</span></div></div>';
-      if (isCraft) htmlCraft += row; else htmlBase += row;
+      (isCraft ? craftRows : baseRows).push({ key: k, cls: cls, raw: (+v).toFixed(2), amount: SB.economy.fmtAmt(v),
+        cap: capTxt, name: rowName, notes: luxTxt + (hideRate ? '' : rateTxt) + faithBonusTxt + tipBtn });
     }
     /* 军力储备存在 s.war.power，不在普通库存 s.res / RESS 中；职业解锁后单独加入资源栏。 */
     if (SB.war && SB.war.power && SB.war.rate && SB.folk && SB.folk.jobUnlocked(s, 'soldier')) {
       var power = SB.war.power(s), powerRate = SB.war.rate(s);
-      var powerRateTxt = '';
-      if (Math.abs(powerRate) >= 0.005) {
-        var powerRateSign = powerRate > 0 ? '+' : '';
-        powerRateTxt = '<i class="rate' + (powerRate > 0 ? ' up' : ' down') + '">' + powerRateSign +
-          SB.economy.fmtAbbr(powerRate, Math.abs(powerRate) >= 100 ? Math.round(powerRate) : powerRate.toFixed(2)) + '/s</i>';
-      }
       var powerName = SB.i18n && SB.i18n.resourceName
         ? SB.i18n.resourceName('militaryPower', tr('resource.military_power.name'))
         : tr('resource.military_power.name');
-      htmlBase += '<div class="res" data-res-detail="militaryPower"><img class="res-icon" src="assets/resource-icons/militaryPower.png?v=2" alt="" aria-hidden="true" width="48" height="48" decoding="async">' +
-        '<div class="res-content"><b>' + SB.economy.fmtAmt(power) + '</b><span class="res-details"><span class="res-label"><span class="res-name">' + htmlText(powerName) +
-        '</span></span>' + powerRateTxt + '</span></div></div>';
+      baseRows.push({ key: 'militaryPower', cls: 'res', raw: null, amount: SB.economy.fmtAmt(power),
+        cap: '', name: powerName, notes: resourceRateMarkup(powerRate) });
     }
-    g.innerHTML = htmlBase;
-    /* 工艺资源独立分区：解锁前不显示（resUnlocked），且无任何可见项时整段隐藏。 */
-    var gc = el('res-craft');
-    if (gc) {
-      gc.innerHTML = htmlCraft;
-      var wrap = el('res-craft-wrap');
-      if (wrap) wrap.hidden = (htmlCraft === '');
-    }
-    /* ⚠️ 这行「洋流季：… ×N｜族民…｜峰值…｜饿死…」已经删掉（2026-09-26 用户要求），
-     *   因为**每一格在别处都有归属**，堆在这里只是同一份信息出现两次：
-     *     ① 季节 → 顶上「自然环境」卡里的海底火山那块（renderEnv），它连周期与
-     *        剩余潮日一起给，比这一行只念一个倍率有用；
-     *     ② 族民 / 人口上限、峰值族民 → 巢穴页各自有专门一行；
-     *     ③ 饿死 / 冻死 → 破壳结算报告里按增量报（game.js 的结算 lines）；
-     *     ④ 冰封期 → 天壳条上的「冰封期」徽标。
-     *   留着它的坏处是它同时是**每帧重画的**（季节会变），一个纯读数却挂在顶栏。 */
+    paintResourceGrid(g, baseRows);
+    paintResourceGrid(el('res-craft'), craftRows);
+    var wrap = el('res-craft-wrap');
+    if (wrap && wrap.hidden !== (craftRows.length === 0)) wrap.hidden = craftRows.length === 0;
     /* 随行资源面板：复用本次 renderRes 已算好的 rate，只回填 textContent，不重建 DOM。
      * ⚠️ 不在这里另调 rates() —— 生产层聚合函数每帧多跑一次是没必要的开销。 */
     if (SB.ui.walkPanel && SB.ui.walkPanel.paint) SB.ui.walkPanel.paint(s, rate);
