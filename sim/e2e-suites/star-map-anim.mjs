@@ -178,7 +178,8 @@ export function run({ SB, check }) {
 
   /* 改过的 iframe 必须更新版本，以免旧缓存缺少就绪握手。 */
   const paneSrc = fs.readFileSync(path.join(ROOT, 'src/ui/render-pane-star-map.js'), 'utf8');
-  check('星图动画：iframe 引用已更新至 ?v=12',
-    paneSrc.includes('star-map-frame.html?v=12'),
-    'has v12=' + paneSrc.includes('star-map-frame.html?v=12'));
+  const frameVersion = /star-map-frame\.html\?v=(\d+)/.exec(paneSrc);
+  check('星图动画：iframe 缓存版本覆盖图集就绪与宽度自适应',
+    Number(frameVersion && frameVersion[1]) >= 13,
+    'version=' + (frameVersion && frameVersion[1]));
 }
