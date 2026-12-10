@@ -6,24 +6,30 @@
 | --- | --- |
 | `6d13d965` | 2026-12-10 工作开始时的上游 `tl38t/shellbreak`，游戏内版本 Ver1.4.5 |
 | `987138c` | 第一轮终点。早期离线、资源栏和星图已完成，可用来衡量第二轮的增量收益 |
-| `15f0b66` | 第二轮终点，也是下文结果对应的代码。其后一个提交仅增加本文 |
-| `codex/efficiency` | 本地候选分支。交付方式为增量 Git bundle，尚未推送、合并或通过渠道发版 |
+| `15f0b66` | 第二轮终点，也是下文结果对应的代码。此后的提交仅更新交接文档 |
+| `codex/efficiency` | GitHub 上的候选分支，位于 RickWu26/shellbreak。目标分支为 tl38t/shellbreak 的 master |
 
 ## 一、在原作者的 Windows 仓库接手
 
-已有 Shellbreak 克隆即可。把随附的 `Shellbreak-performance-v1.4.5.bundle` 放入下载目录，在原仓库根目录用 PowerShell 运行。若系统重定向了下载目录，把第一行换成实际文件路径。
+从已有的 Shellbreak 克隆进入仓库根目录，在 PowerShell 取回 PR 分支并创建独立工作树。
 
 ```powershell
-$bundle = Join-Path $env:USERPROFILE 'Downloads\Shellbreak-performance-v1.4.5.bundle'
-git bundle verify "$bundle"
-git fetch "$bundle" refs/heads/codex/efficiency:refs/heads/review/shellbreak-perf-145
+git fetch https://github.com/RickWu26/shellbreak.git refs/heads/codex/efficiency:refs/heads/review/shellbreak-perf-145
 git log --oneline --reverse 6d13d965..review/shellbreak-perf-145
 git diff --stat 6d13d965..review/shellbreak-perf-145
 git worktree add ..\shellbreak-perf-review review/shellbreak-perf-145
 Set-Location ..\shellbreak-perf-review
 ```
 
-`verify` 应确认前置提交可用，日志应列出 9 个实现提交和 1 个交接文档提交。若提示缺少前置提交，先从指向 `tl38t/shellbreak` 的远端取回包含 `6d13d965` 的历史，再重试。独立工作树可以和原作者正在开发的目录并存。若上游已继续开发，先比较上游自基线以来对同一文件的修改，尤其是 `src/game.js`、`src/ui/render.js`、`index.html` 和打包脚本。按下面的提交关系移植，可保留上游的新功能和缓存版本号。
+如果使用已转交的离线 bundle，将第一条 `git fetch` 换成以下三行，再执行后面的命令。这个快照结束于 `57bb464`，包含同样的 9 个实现提交和第一版交接文档。若 `verify` 提示缺少前置提交，先从上游取回包含 `6d13d965` 的历史。
+
+```powershell
+$bundle = Join-Path $env:USERPROFILE 'Downloads\Shellbreak-performance-v1.4.5.bundle'
+git bundle verify "$bundle"
+git fetch "$bundle" refs/heads/codex/efficiency:refs/heads/review/shellbreak-perf-145
+```
+
+独立工作树可以和原作者正在开发的目录并存。若上游已继续开发，先比较上游自基线以来对同一文件的修改，尤其是 `src/game.js`、`src/ui/render.js`、`index.html` 和打包脚本。按下面的提交关系移植，可保留上游的新功能和缓存版本号。
 
 ## 二、九个提交分别做了什么
 
