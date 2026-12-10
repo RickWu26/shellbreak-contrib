@@ -803,18 +803,9 @@ console.log('\n=== 历法读数与暖石开关 ===');
     jump2 === ancX(2) && jump1 === 0,
     '纪元二 → ' + jump2 + '（锚点 ' + ancX(2) + '）　纪元一 → ' + jump1 + '（脏初值 777）');
 
-  /* 2026-11-16：详情卡删掉后，「选中项的说明」唯一落点是长卷横幅里的 `.tnflavor`
-   * （techTree 里 `blk.era === selectedEra` 那一段）。选中已过去的纪元时，它渲染的是
-   * 该纪元自己的 desc，所以这里的判据照旧成立、只是抓手换了。 */
-  const flavorOf = html => (html.match(/<span class="tnflavor">([\s\S]*?)<\/span>/) || ['', ''])[1];
-  const pt4 = g('pane-tech');
-  const e1 = (SB.ERAS || [])[0], e2 = (SB.ERAS || [])[1];
-  check('选中项真的换了：按钮高亮 + 长卷横幅改念纪元一的描述，纪元二的描述退场',
-    /class="erabtn on[^"]*" data-era="1"/.test(pt4) &&
-    flavorOf(pt4) === e1.desc &&
-    pt4.indexOf(e2.desc) === -1,
-    '横幅 flavor=' + String(flavorOf(pt4)).slice(0, 18) +
-    '　纪元二描述还在？' + (pt4.indexOf(e2.desc) !== -1));
+  /* 真实浏览器由 paintLive 原地切换高亮和横幅说明，见 research-pane-browser.mjs。
+   * 假 DOM 的字符串在纯导航时应保持一致，否则浏览器会重建整卷。 */
+  check('科技长卷：纪元跳转复用面板结构', g('pane-tech') === pt3);
 
   /* 浏览器点击按钮里的名字/徽标时，event.target 是 span 而不是 button；
    * 必须沿 `.erabtn[data-era]` 找回纪元按钮，否则看起来像「纪元点不动」。
@@ -823,18 +814,9 @@ console.log('\n=== 历法读数与暖石开关 ===');
    *   这条 stub 因此跟着新契约走：只认带 erabtn 的那个选择器。 */
   const eraButtonTarget = { dataset: { era: '2' }, className: 'erabtn' };
   fire({ dataset: {}, closest: selector => /erabtn/.test(selector) && /data-era/.test(selector) ? eraButtonTarget : null });
-  const nestedEraHtml = g('pane-tech');
-  const era2Desc = e2.desc;
-  /* 这条测的是**事件委托**（点按钮里的 span 能不能切回纪元），主判据是按钮高亮。
-   * ⚠️ 2026-11-16：详情卡删掉后不能再断言「纪元二的 desc 上屏」—— 选中**当前**纪元时，
-   *    横幅按 `selectedEra === era ? eraOf(selectedEra+1).desc : er.desc` 渲染，挂的是
-   *    纪元三的说明（这条语义本身待拍板，见 techTree 那段注释）。因此这里只断言
-   *    「横幅内容确实换了」，在「显示自己」与「显示下一纪元」两种实现下都成立。 */
   check('点击纪元按钮内部文字也能切换（子元素事件向上找到 data-era）',
-    /class="erabtn on[^"]*" data-era="2"/.test(nestedEraHtml) &&
-    flavorOf(nestedEraHtml) !== '' && flavorOf(nestedEraHtml) !== flavorOf(pt4),
-    '横幅 flavor 从「' + String(flavorOf(pt4)).slice(0, 14) + '」换成「' +
-    String(flavorOf(nestedEraHtml)).slice(0, 14) + '」；纪元二 desc=' + String(era2Desc).slice(0, 12));
+    tbox.scrollLeft === ancX(2) && g('pane-tech') === pt3,
+    '纪元二 → ' + tbox.scrollLeft + '（锚点 ' + ancX(2) + '）');
 
   /* ── 长卷拖动 ────────────────────────────────────────────────────
    * 手机上手指滑是原生滚动（有惯性、能回弹，不该接管），**桌面鼠标按住左键拖是拖不动的**
