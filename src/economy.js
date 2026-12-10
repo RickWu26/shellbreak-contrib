@@ -525,10 +525,25 @@
    * ⚠️ 与 capUpgradeMul 同源但更通用：capMul 只服务容量，这里服务矿场/学院/减耗/奢侈品等
    *   一切写在 UPGRADES 表上的效果键（mineSilt / mineWarm / instituteSci / hallSaveMul /
    *   castleCap / luxuryMul / craftRatio）。安装判定统一走 s.upgrades[id]。 */
+  // The catalog is shared; each save still owns its installed upgrade flags.
+  var effectCatalog = null, effectCatalogSize = 0, upgradesByEffect = Object.create(null);
   function upgSum(s, key) {
-    if (!s || !s.upgrades) return 0;
-    var L = SB.UPGRADES || [], i, sum = 0;
-    for (i = 0; i < L.length; i++) if (s.upgrades[L[i].id] && L[i][key]) sum += L[i][key];
+    var catalog = SB.UPGRADES;
+    if (!s || !s.upgrades || !catalog) return 0;
+    if (effectCatalog !== catalog || effectCatalogSize !== catalog.length) {
+      effectCatalog = catalog;
+      effectCatalogSize = catalog.length;
+      upgradesByEffect = Object.create(null);
+    }
+    var sources = upgradesByEffect[key];
+    if (!sources) {
+      sources = upgradesByEffect[key] = catalog.filter(function (upgrade) { return key in upgrade; });
+    }
+    var sum = 0;
+    for (var i = 0; i < sources.length; i++) {
+      var upgrade = sources[i];
+      if (s.upgrades[upgrade.id] && upgrade[key]) sum += upgrade[key];
+    }
     return sum;
   }
   /* 猫国 game.js:2726 getLimitedDR 直移植（2026-09-29 城堡容量衰减，用户拍「衰减抄猫国」）。
@@ -3099,7 +3114,7 @@
    *      2s 整块推进一次 happy，foodRate 会整段吃「开场 happy」而偏高（实测 +13.6 kelp/2s）。
    *   —— 这里只推进 happy 与奢侈品存量，「不」动 _happySnap（_happySnap 由调用方在每次
    *      重采样前自行置为当前 s.happy，与 tick 开头 line 43 同纪律）。
-   *   —— 抽出后 tick 的 step 4c 直接调它，行为逐位不变（纯重构）。 */
+   *   —— 返回幸福度仍锁定且奢侈品产消均为零，供离线积分器识别静止区间。 */
   function happyStep(s, dt) {
     var _gb = (SB.civic ? SB.civic.govHappyBonus(s) : 0)
       + (SB.wonder ? SB.wonder.happyBonus(s) : 0)
@@ -3154,10 +3169,14 @@
        *   只改 happyBurn ⇒ 面板涨了、实扣纹丝不动，且离线（复用本函数）也漏 ⇒ 三头对不上。 */
       * pollutionHappyBurnMul(s);
     addRes(s, 'luxury', _S * dt);
-    s.res.luxury -= Math.min(_S, _D) * dt;
-    s.happy = resUnlocked(s, 'luxury')
+    var luxuryUse = Math.min(_S, _D);
+    s.res.luxury -= luxuryUse * dt;
+    var luxuryUnlocked = resUnlocked(s, 'luxury');
+    s.happy = luxuryUnlocked
       ? Math.max(SB.CFG.HAPPY_FLOOR, _Hmech + SB.CFG.HAPPY_K * (_S - _D) * dt) + _gb
       : 0;
+    // 离线微步用真实供需判断能否跳步，净流量为零仍可能增加累计产出台账。
+    return !luxuryUnlocked && _S === 0 && luxuryUse === 0;
   }
 
   function rates(s) {

@@ -1,5 +1,20 @@
 /* e2e suite: workshop, tools, crafting, and connected economy regressions. */
 export function run({ SB, check, noop, doc, g, fs, path, ROOT, fire, pending, sandbox }) {
+  // The effect index is shared by saves, while installed flags change in place.
+  {
+    const defs = SB.UPGRADES, keys = new Set();
+    for (const def of defs) {
+      for (const key of Object.keys(def)) if (typeof def[key] === 'number') keys.add(key);
+    }
+    const run = { upgrades: {} }, fresh = { upgrades: {} };
+    const agrees = () => [...keys].every(key => SB.economy.upgSum(run, key) ===
+      defs.reduce((sum, def) => sum + (run.upgrades[def.id] ? def[key] || 0 : 0), 0));
+    const empty = agrees();
+    for (const def of defs) run.upgrades[def.id] = true;
+    const installed = agrees() && [...keys].every(key => SB.economy.upgSum(fresh, key) === 0);
+    for (const def of defs.filter((_, i) => i % 2 === 0)) delete run.upgrades[def.id];
+    check('工坊升级按效果索引：安装、卸下与另一存档的加成均与目录逐项求和一致', empty && installed && agrees());
+  }
 /* ---------------- 工坊：青铜工具 ---------------- *
  * 这一节存在唯一理由：**工具接错落点不会报错，只会静默无效**。
  * 三件都写同一个 target 也一样绿：玩家买了斧头，石头莫名其妙跟着涨 —— 这正是

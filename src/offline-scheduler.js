@@ -146,7 +146,7 @@
    *   - 生育：kelp > GROW_KEEP 且未满时 _grow 累计，达当前生育时长时 pop++
    *   - 冻伤：cold<1 时 risk = 1-(1-perStepRisk)^(dt/STEP)，掷骰锚定全局 0.1s 栅格（累计概率，与步长无关）
    *
-   * 关键：每个 0.1s 微步都重采样实时状态，外层区间只减少其他经济系统的 tick 调用。
+   * 食物和幸福度通常按 0.1s 栅格重采样，只有状态已稳定且产消皆为零时才跳过剩余微步。
    */
   function civicKelpPerSec(s) {
     var cv = (SB.civic && SB.civic.flow) ? SB.civic.flow(s) : null;
@@ -167,7 +167,7 @@
   function foodAdvanceMicro(s, mdt, at, emit) {
     var CFG = SB.CFG;
     s._happySnap = s.happy;                       // ① 冻开场 happy（与 tick line 43 同）
-    if (SB.economy.happyStep) SB.economy.happyStep(s, mdt); // ② 与 tick 第 4c 步同，在食物/人口变化之前
+    var happyIdle = SB.economy.happyStep && SB.economy.happyStep(s, mdt); // ② 与 tick 第 4c 步同
     var cold = P.isCold(s) ? P.coldSeasonMul(s) : 1;
     if (cold < 1) s.coldTicks = (s.coldTicks || 0) + mdt;
     var warm = P.warmRelief(s, mdt);              // ③ 暖石顶回（含扣石副作用，与 tick 同）
@@ -215,6 +215,7 @@
      * ⚠️ 污染**存量**不在这里积分（economy-tick 的 step 2b-2 已经用整段 dt 一次算完）。
      * ⚠️ 非挑战周目首行即 return false，零开销。 */
     if (SB.economy && SB.economy.pollutionRollDeath) SB.economy.pollutionRollDeath(s, mdt, emit, at + mdt);
+    return happyIdle && produce === 0 && consume === 0;
   }
 
   /* 下一个确定性事件边界的逻辑秒偏移（相对当前 s.t，>0）。
@@ -351,6 +352,15 @@
     s.warmBurning = P.warmBurningNow(s);
   }
 
+  /* 零库存、单人、无生育进度时，先照常走一步。只有两种资源的产消都为零、
+   * 幸福度保持锁定，才跳过同一外层区间剩余的微步。这里检查微步会写回的字段，
+   * 让旧档的残余状态先由原路径正常归位。 */
+  function foodIdleCandidate(s) {
+    return s.pop === 1 && s.peak >= s.pop && s.famine === 0 && s._grow === 0 &&
+      Object.is(s.res.kelp, 0) && Object.is(s.res.luxury, 0) && Object.is(s.happy, 0) &&
+      !P.isCold(s) && !s.warmOn && !s.warmBurning && !s.eventAllUntil && SB.CFG.GROW_KEEP >= 0;
+  }
+
   /* =========================================================================
    * 5. 对外 API
    * =========================================================================
@@ -408,7 +418,10 @@
       var toGrid = gridIndex * STEP - at;
       if (toGrid <= 1e-9) toGrid = STEP;
       var mdt = Math.min(toGrid, remaining);
-      foodAdvanceMicro(s, mdt, at, emit);
+      // 本区间内 s.t 固定。挑战、冻伤、保温和墙钟增益须由原路径处理。
+      var empty = !challenge && remaining > mdt + 1e-9 && foodIdleCandidate(s);
+      var noFlow = foodAdvanceMicro(s, mdt, at, emit);
+      if (empty && noFlow) return dt;
       at += mdt;
       remaining -= mdt;
     }
