@@ -70,7 +70,10 @@
     var era = Math.floor(Number(s && s.era) || 1);
     era = Math.max(1, Math.min(maxEra, era));
     var value = String(era);
-    if (docRoot.dataset.era !== value) docRoot.dataset.era = value;
+    if (docRoot.dataset.era !== value) {
+      docRoot.dataset.era = value;
+      if (SB.ui.background) SB.ui.background.sync();
+    }
   }
 
   /* ── 主页面分区卡片：标题配色 + 可折叠（2026-09-30 用户：各个区域可折叠，参考文明6）──

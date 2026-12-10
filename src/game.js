@@ -47,6 +47,7 @@
   function syncMotion() {
     var html = document && document.documentElement;
     if (html && html.classList) html.classList.toggle('ui-idle', !!uiIdle);
+    if (SB.ui.background && SB.ui.background.setIdle) SB.ui.background.setIdle(uiIdle);
     if (SB.ui.renderParts && SB.ui.renderParts.setStarMapActive)
       SB.ui.renderParts.setStarMapActive(getTab() === 'star-map' && !document.hidden && !uiIdle);
   }
@@ -1663,6 +1664,26 @@
   var PANE_REFRESH = 2000;          // 面板（整块重画那种）的刷新周期，毫秒 **墙钟**
   var TICK_MS = 250;                // 主循环间隔（2026-10-20 B 项省电：10Hz→4Hz）。模拟靠 loop.acc 墙钟累加器驱动，降频不影响推进速度。
 
+  function refreshLoopUi(now) {
+    var paneDue = now - (loop._lastPane || 0) >= PANE_REFRESH;
+    if (document.hidden) {
+      // 后台音乐继续切曲。可见性恢复时再按最新状态画一次。
+      if (paneDue) {
+        loop._lastPane = now;
+        if (SB.audio && SB.audio.sync) SB.audio.sync();
+      }
+      return;
+    }
+    // 等手势结束再替换面板，避免按钮在按下与松开之间消失。
+    if (!dirty && paneDue && !(SB.ui.isPanePointerInteracting && SB.ui.isPanePointerInteracting())) {
+      loop._lastPane = now;
+      dirty = true;
+    }
+    if (!dirty && uiIdle && now - (loop._lastUiPaint || 0) < 1000) return;
+    loop._lastUiPaint = now;
+    if (dirty) renderAll(); else SB.ui.render.renderTick();
+  }
+
   function loop() {
     var now = (root.performance && performance.now) ? performance.now() : Date.now();
     var wall = Date.now();
@@ -1852,24 +1873,10 @@
       if (!loop.job && SB.autoplay) SB.autoplay.autoEventClaim(S, emit);
       /* 新手引导走查：每帧（或每 2 秒 pane 刷新）评估推进条件并重定位高亮。
        * 无 DOM / 未激活时内部早退，不影响正常循环与 e2e。破壳后引导早已走完，留在本门内。 */
-      if (SB.onboarding && SB.onboarding.tick) SB.onboarding.tick(S);
+      if (!document.hidden && SB.onboarding && SB.onboarding.tick) SB.onboarding.tick(S);
     }
     if (S) {
-      /* 面板读数的周期刷新：**墙钟** 2 秒一次，与倍速无关。
-       * 【为什么不在泵里顺手置脏】泵按逻辑秒节流，10× 速下等于 0.2 秒一趟，
-       * 那是拿「整块重建五个 pane（含 33 个节点的科技长卷）」当代价去刷几个数字，
-       * 既把长卷的横向位置冲掉、又会吃掉点击（见 pumpTech 的注释）。
-       * 这里用 now（帧钟）而不是逻辑时间：倍速只该加快世界，不该加快 UI 重建。
-       * renderTick 仍然是每帧（100ms）走的便宜通道：顶栏、天壳、环境卡、生育条。 */
-      if (!dirty && now - (loop._lastPane || 0) >= PANE_REFRESH) {
-        /* §1 B1：移动端触点竞态闸门。指针按下中（触摸/鼠标/笔）跳过本次 2 秒重写，
-         * 避免 innerHTML 替换掉正在被按的节点导致 click 不被合成、委托处理器收不到（「摁住无响应」）。
-         * 不更新 _lastPane ⇒ 抬起后下一帧自然补刷；PANE_POINTER_GUARD_MS 兜底防止标志卡死。 */
-        if (!SB.ui || !SB.ui.isPanePointerInteracting || !SB.ui.isPanePointerInteracting()) {
-          loop._lastPane = now; dirty = true;
-        }
-      }
-      if (dirty) renderAll(); else SB.ui.render.renderTick();
+      refreshLoopUi(now);
       /* 自动采集点击（轮回商店 autoClick，N 次/真实秒）：只在线（!loop.job），用帧钟 elapsed 累计，
        * 不随倍速放大——倍速只加快世界、不加快自动点击节奏。
        * 破壳后照跑：这是玩家花钱买的常驻能力，破壳不退还、也不该停。 */
@@ -3493,6 +3500,7 @@
           loop._lastWall = resumedAt;
           SB.state.saveRun(snapshot(S));
         } else loop._catchupHiddenAt = 0;
+        dirty = true;
         markActive();   /* 回前台重开挂机计时器，否则 idle 永不再触发 */
       }
       syncMotion();

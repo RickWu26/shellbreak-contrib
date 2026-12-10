@@ -7,6 +7,7 @@
   var SB = root.SB || (root.SB = {});
   var sceneA = null, sceneB = null;
   var currentEra = 0, frameIndex = 0, timer = 0, preloadTimer = 0, active = null;
+  var idle = false;
   var INTERVAL = 5200;
   var frames = {};
 
@@ -73,7 +74,7 @@
 
   function startTimer() {
     stopTimer();
-    if (reduced() || document.hidden) return;
+    if (idle || reduced() || document.hidden) return;
     scheduleNextPreload();
     timer = root.setInterval(function () {
       if (!frames[currentEra] || frames[currentEra].length < 2) return;
@@ -95,7 +96,7 @@
   }
 
   function sync() {
-    if (!SB.game || !SB.game.run) return;
+    if (!sceneA || !sceneB || !SB.game || !SB.game.run) return;
     var s = SB.game.run();
     var era = Math.max(1, Math.min(8, +(s && s.era) || 1));
     var sceneEra = frames[era] ? era : 5;
@@ -111,9 +112,14 @@
       if (!document.hidden) sync();
       startTimer();
     });
-    root.setInterval(sync, 2000);
+  }
+
+  function setIdle(on) {
+    if (idle === on) return;
+    idle = on;
+    if (sceneA && sceneB) startTimer();
   }
 
   SB.ui = SB.ui || {};
-  SB.ui.background = { boot: boot, sync: sync, applyEra: applyEra };
+  SB.ui.background = { boot: boot, sync: sync, applyEra: applyEra, setIdle: setIdle };
 })(typeof window !== 'undefined' ? window : globalThis);
