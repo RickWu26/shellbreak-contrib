@@ -1547,23 +1547,23 @@ console.log('\n=== 市政 ===');
     const emptyRun = SB.state.freshRun(false);
     check('星图：新周目锁定且发射记录为空', !emptyRun.breakSettled && emptyRun.spacecraft.length === 0);
     const savedCraft = loop.spacecraft;
-    const settled = loop.breakSettled;
+    const settled = loop.breakSettled, opened = loop.shellOpened;
+    loop.shell = 1; loop.breakSettled = false; loop.shellOpened = false;
+    check('星图：壳未破时仅显示锁定提示', !/<iframe\b/.test(SB.ui.renderParts.paneStarMap()));
     loop.shell = 0; loop.breakSettled = true;
     loop.spacecraft = [{ id: 'europa-1', type: 'satellite', body: 'europa', name: '欧罗巴一号', launchedAt: 42 },
       { id: 'saturn-1', type: 'station', body: 'saturn', name: '土星站', launchedAt: 84 }];
     const mapHTML = SB.ui.renderParts.paneStarMap();
-    /* 2026-10-17 星图改版：视觉换成 GPT 制作的 iframe 动画星图（star-map-frame.html），
-     * 发射记录尚未接入 frame（占位期）⇒ 断言改为「iframe 挂载 + 记录不被清空」；
-     * 待 frame 接入游戏状态后，把「发射记录上屏」的展示断言加回来。 */
-    check('星图：破壳后挂载 iframe 动画星图（star-map-frame.html?v=2）',
-      mapHTML.indexOf('<iframe') >= 0 && mapHTML.indexOf('star-map-frame.html?v=2') >= 0,
+    const frameRef = /<iframe\b[^>]*\bsrc="(src\/ui\/star-map-frame\.html)\?v=\d+"/.exec(mapHTML);
+    check('星图：破壳后挂载现有的星图 iframe 文件',
+      !!frameRef && fs.existsSync(path.join(ROOT, frameRef[1])),
       'snip=' + mapHTML.slice(0, 120));
     check('星图：本周目发射记录仍在（frame 接入后上屏）',
       loop.spacecraft.length === 2 && loop.spacecraft[0].name === '欧罗巴一号' && loop.spacecraft[1].name === '土星站');
     const restored = SB.state.migrateRun(JSON.parse(JSON.stringify(loop)));
     check('星图：刷新后保留解锁与本周目发射记录',
       restored.breakSettled && restored.spacecraft.length === 2);
-    loop.shell = oldShell; loop.breakSettled = settled; loop.spacecraft = savedCraft;
+    loop.shell = oldShell; loop.breakSettled = settled; loop.shellOpened = opened; loop.spacecraft = savedCraft;
   }
 
   /* ══ 公司页可见性 + 公司系统接线（2026-10-12 修两个实装 bug）═════════════════

@@ -47,10 +47,13 @@ export function run({ SB, check }) {
   const framePath = path.join(ROOT, 'src/ui/star-map-frame.html');
   const src = fs.readFileSync(framePath, 'utf8');
   const body = extractFunctionBody(src, 'function animate(now)');
+  const orbit = extractFunctionBody(src, 'function drawPhase1Orbits(now)');
 
   check('星图动画：能从生产 HTML 抽到 animate 函数体', !!body && body.length > 200,
     'body=' + (body ? body.length : 'null'));
-  if (!body) return;
+  check('星图动画：能从生产 HTML 抽到天体和轨道位置计算', !!orbit, 'orbit=' + (orbit ? orbit.length : 'null'));
+  if (!body || !orbit) return;
+  const orbitFunction = 'function drawPhase1Orbits(now){' + orbit + '\n}';
 
   /* 判据 1（机制锁）：rAF 调度必须出现在所有早退 return 之前。
    * 直接抽函数体文本判「首个语句是 requestAnimationFrame(animate)」——
@@ -104,12 +107,13 @@ export function run({ SB, check }) {
     const drawPlanet = () => {};
     const context = vm.createContext({
       requestAnimationFrame: raf, document: documentStub, canvases, offsets,
-      _drawPlanetSphere: drawPlanet, FRAME_MIN, Math, Number, String
+      drawPlanetFrame: drawPlanet, FRAME_MIN, Math, Number, String
     });
     /* 包装成具名函数 animate，使函数体内的 requestAnimationFrame(animate) 自引用成立；
      * last/_lastDraw 用 let 声明在同一闭包作用域，保证跨帧可变、与生产一致。 */
     const wrapper = new vm.Script(
-      '(function(){let last=0,_lastDraw=0,_smActive=true,_smRafA=0,_smView="phase1";return function animate(now){' + body + '\n};})()'
+      '(function(){let last=0,_lastDraw=0,_smActive=true,_smRafA=0,_smView="phase1";' +
+      orbitFunction + 'return function animate(now){' + body + '\n};})()'
     ).runInContext(context);
     // 先登记首帧
     wrapper(0);
@@ -154,11 +158,11 @@ export function run({ SB, check }) {
     const context = vm.createContext({ requestAnimationFrame: raf,
       cancelAnimationFrame: () => { pending = null; },
       document: documentStub,
-      canvases, offsets: new WeakMap(), _drawPlanetSphere: () => {},
+      canvases, offsets: new WeakMap(), drawPlanetFrame: () => {},
       FRAME_MIN, Math, Number, String });
     const holder = new vm.Script(
       '(function(){let last=0,_lastDraw=0,_smActive=true,_smRafA=0,_smView="phase1";' +
-      'return {fn:function animate(now){' + body + '\n},off:function(){_smActive=false;}};})()'
+      orbitFunction + 'return {fn:function animate(now){' + body + '\n},off:function(){_smActive=false;}};})()'
     ).runInContext(context);
     holder.fn(0);
     const first = frames;
@@ -172,9 +176,9 @@ export function run({ SB, check }) {
   check('星图动画：inactive 后不再自调度（链条真停）', idle.after === 1 && idle.pending === false,
     'after=' + idle.after + ' pending=' + idle.pending);
 
-  /* 判据 3（cache-buster）：改过的 iframe 必须 bump ?v=10，否则玩家拿旧缓存仍坏。 */
+  /* 改过的 iframe 必须更新版本，以免旧缓存缺少就绪握手。 */
   const paneSrc = fs.readFileSync(path.join(ROOT, 'src/ui/render-pane-star-map.js'), 'utf8');
-  check('星图动画：iframe 引用已 bump 到 ?v=11',
-    paneSrc.indexOf('star-map-frame.html?v=11') >= 0 && paneSrc.indexOf('?v=10') < 0,
-    'has v11=' + (paneSrc.indexOf('?v=11') >= 0));
+  check('星图动画：iframe 引用已更新至 ?v=12',
+    paneSrc.includes('star-map-frame.html?v=12'),
+    'has v12=' + paneSrc.includes('star-map-frame.html?v=12'));
 }

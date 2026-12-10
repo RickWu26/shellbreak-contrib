@@ -1030,6 +1030,11 @@ html>body{padding:0}</style>
 <body>
 <script type="application/json" id="codex-visualization-widget-state">__CODEX_VISUALIZATION_WIDGET_STATE__</script>
 <script>(() => {
+  const initialStateElement = document.getElementById(
+    "codex-visualization-widget-state",
+  );
+  const initialStateText = initialStateElement?.textContent;
+  if (initialStateText === "__CODEX_VISUALIZATION_WIDGET_STATE__") return;
   const root = document.documentElement;
   const mediaQuery = globalThis.matchMedia("(prefers-color-scheme: dark)");
   const apply = Reflect.apply;
@@ -1039,10 +1044,7 @@ html>body{padding:0}</style>
   const stringify = JSON.stringify;
   const parse = JSON.parse;
   const encode = TextEncoder.prototype.encode.bind(new TextEncoder());
-  const initialStateElement = document.getElementById(
-    "codex-visualization-widget-state",
-  );
-  const initialGlobals = parse(initialStateElement?.textContent ?? "{}");
+  const initialGlobals = parse(initialStateText ?? "{}");
   initialStateElement?.remove();
   /** @type {Record<string, unknown> | null} */
   let state = initialGlobals.widgetState ?? null;
@@ -1354,11 +1356,22 @@ html>body{padding:0}</style>
 </section>
 <script>
 // ---- 行星 Canvas 纹理与渲染 ----
-const _PLANET_SPEEDS  = { lava:0.0009, gas:0.0006, jupiter:0.0008, saturn:0.0007, titan:0.0010, ice:0.0012, plasma:0.0005, temperate:0.0010, storm:0.0015 };
+const _PLANET_SPEEDS  = { saturn:0.0007, titan:0.0010, ice:0.0012, temperate:0.0012 };
 const _PLANET_TILTS   = { lava:15, gas:20, jupiter:12, saturn:27, titan:8, ice:210, plasma:330, temperate:55, storm:140 };
 const _PLANET_HAS_RING= { saturn:true };
+const _PLANET_ATLAS_COLUMNS = 8, _PLANET_ATLAS_FRAMES = 64;
 const _PLANET_TEX_CACHE = {};
 const _PLANET_MASK_CACHE = {};
+
+/* 首帧、图集与回退共用同一纹理，切换时不会更换斑纹。 */
+function _planetRandom(type) {
+  let state = 0;
+  for (const ch of type) state = (Math.imul(31, state) + ch.charCodeAt(0)) >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
 
 function _buildPlanetGradients() {
   return {
@@ -1376,6 +1389,7 @@ function _buildPlanetGradients() {
 
 function _getPlanetTexture(type) {
   if (_PLANET_TEX_CACHE[type]) return _PLANET_TEX_CACHE[type];
+  const random = _planetRandom(type);
   const w = 512, h = 256;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d');
@@ -1387,21 +1401,21 @@ function _getPlanetTexture(type) {
 
   if (type === 'lava') {
     for (let i = 0; i < 14; i++) {
-      const x = Math.random() * w, y = Math.random() * h, r = 8 + Math.random() * 40;
+      const x = random() * w, y = random() * h, r = 8 + random() * 40;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,'+(200+Math.random()*55)+',80,'+(0.7+Math.random()*0.3)+')');
-      g.addColorStop(0.6, 'rgba(255,'+(150+Math.random()*50)+',30,'+(0.4+Math.random()*0.3)+')');
+      g.addColorStop(0, 'rgba(255,'+(200+random()*55)+',80,'+(0.7+random()*0.3)+')');
+      g.addColorStop(0.6, 'rgba(255,'+(150+random()*50)+',30,'+(0.4+random()*0.3)+')');
       g.addColorStop(1, 'rgba(255,80,0,0)');
       ctx.fillStyle = g; ctx.beginPath();
-      ctx.ellipse(x, y, r*(0.6+Math.random()*0.8), r*(0.4+Math.random()*0.6), Math.random()*2, 0, Math.PI*2);
+      ctx.ellipse(x, y, r*(0.6+random()*0.8), r*(0.4+random()*0.6), random()*2, 0, Math.PI*2);
       ctx.fill();
     }
   }
   if (type === 'gas' || type === 'saturn') {
     for (let i = 0; i < 8; i++) {
-      const y = (0.05 + i*0.12 + Math.random()*0.04) * h;
-      ctx.fillStyle = 'rgba(200,230,255,'+(0.15+Math.random()*0.25)+')';
-      ctx.fillRect(0, y-4, w, 6+Math.random()*10);
+      const y = (0.05 + i*0.12 + random()*0.04) * h;
+      ctx.fillStyle = 'rgba(200,230,255,'+(0.15+random()*0.25)+')';
+      ctx.fillRect(0, y-4, w, 6+random()*10);
     }
     ctx.save(); ctx.shadowColor='rgba(255,180,80,0.4)'; ctx.shadowBlur=25;
     ctx.beginPath(); ctx.ellipse(w*0.35, h*0.52, 44, 28, 0, 0, Math.PI*2);
@@ -1411,22 +1425,22 @@ function _getPlanetTexture(type) {
     ctx.shadowBlur=6; ctx.beginPath(); ctx.ellipse(w*0.35, h*0.52, 12, 7, 0, 0, Math.PI*2);
     ctx.fillStyle='#ffbb77'; ctx.fill(); ctx.restore();
     for (let i = 0; i < 20; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 2+Math.random()*6;
-      ctx.beginPath(); ctx.ellipse(x, y, r, r*0.5, Math.random()*2, 0, Math.PI*2);
-      ctx.fillStyle = 'rgba(255,255,255,'+(0.04+Math.random()*0.06)+')'; ctx.fill();
+      const x = random()*w, y = random()*h, r = 2+random()*6;
+      ctx.beginPath(); ctx.ellipse(x, y, r, r*0.5, random()*2, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,255,255,'+(0.04+random()*0.06)+')'; ctx.fill();
     }
   }
   if (type === 'ice') {
     for (let i = 0; i < 25; i++) {
-      const x = Math.random()*w, y = Math.random()*h, len = 8+Math.random()*35;
-      ctx.strokeStyle = 'rgba(60,90,110,'+(0.25+Math.random()*0.35)+')';
-      ctx.lineWidth = 1+Math.random()*2; ctx.beginPath();
-      ctx.moveTo(x, y); ctx.lineTo(x+len*(Math.random()-0.5)*2, y+len*(Math.random()-0.5)*2); ctx.stroke();
+      const x = random()*w, y = random()*h, len = 8+random()*35;
+      ctx.strokeStyle = 'rgba(60,90,110,'+(0.25+random()*0.35)+')';
+      ctx.lineWidth = 1+random()*2; ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x+len*(random()-0.5)*2, y+len*(random()-0.5)*2); ctx.stroke();
     }
     for (let i = 0; i < 8; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 15+Math.random()*45;
+      const x = random()*w, y = random()*h, r = 15+random()*45;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,'+(0.08+Math.random()*0.12)+')');
+      g.addColorStop(0, 'rgba(255,255,255,'+(0.08+random()*0.12)+')');
       g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
     }
@@ -1434,42 +1448,42 @@ function _getPlanetTexture(type) {
   if (type === 'plasma') {
     const cols = ['#ff88ff','#66aaff','#aa44ff','#44ccff'];
     for (let i = 0; i < 16; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 10+Math.random()*32;
+      const x = random()*w, y = random()*h, r = 10+random()*32;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const col = cols[Math.floor(Math.random()*cols.length)];
+      const col = cols[Math.floor(random()*cols.length)];
       g.addColorStop(0, col+'aa'); g.addColorStop(0.5, col+'55'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath();
-      ctx.ellipse(x, y, r*(0.5+Math.random()*0.8), r*(0.3+Math.random()*0.6), Math.random()*2, 0, Math.PI*2); ctx.fill();
+      ctx.ellipse(x, y, r*(0.5+random()*0.8), r*(0.3+random()*0.6), random()*2, 0, Math.PI*2); ctx.fill();
     }
   }
   if (type === 'temperate') {
     const landCols = ['#55bb44','#66bb55','#77cc66','#99dd77','#88cc66'];
     for (let i = 0; i < 12; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 12+Math.random()*38;
+      const x = random()*w, y = random()*h, r = 12+random()*38;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const col = landCols[Math.floor(Math.random()*landCols.length)];
+      const col = landCols[Math.floor(random()*landCols.length)];
       g.addColorStop(0, col+'aa'); g.addColorStop(0.7, col+'60'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath();
-      ctx.ellipse(x, y, r*(0.5+Math.random()*0.9), r*(0.4+Math.random()*0.7), Math.random()*2, 0, Math.PI*2); ctx.fill();
+      ctx.ellipse(x, y, r*(0.5+random()*0.9), r*(0.4+random()*0.7), random()*2, 0, Math.PI*2); ctx.fill();
     }
     for (let i = 0; i < 6; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 20+Math.random()*55;
+      const x = random()*w, y = random()*h, r = 20+random()*55;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,'+(0.08+Math.random()*0.08)+')');
+      g.addColorStop(0, 'rgba(255,255,255,'+(0.08+random()*0.08)+')');
       g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(x, y, r*(0.5+Math.random()*0.8), r*(0.3+Math.random()*0.5), Math.random()*2, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, y, r*(0.5+random()*0.8), r*(0.3+random()*0.5), random()*2, 0, Math.PI*2); ctx.fill();
     }
   }
   if (type === 'storm') {
     for (let i = 0; i < 14; i++) {
-      const x = Math.random()*w, y = Math.random()*h, r = 8+Math.random()*30;
+      const x = random()*w, y = random()*h, r = 8+random()*30;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const bright = 130+Math.random()*125;
-      g.addColorStop(0, 'rgba('+bright+','+(bright-40)+',255,'+(0.4+Math.random()*0.4)+')');
+      const bright = 130+random()*125;
+      g.addColorStop(0, 'rgba('+bright+','+(bright-40)+',255,'+(0.4+random()*0.4)+')');
 
-      g.addColorStop(0.6, 'rgba('+(bright-60)+','+(bright-100)+',220,'+(0.15+Math.random()*0.25)+')');
+      g.addColorStop(0.6, 'rgba('+(bright-60)+','+(bright-100)+',220,'+(0.15+random()*0.25)+')');
       g.addColorStop(1, 'transparent'); ctx.fillStyle = g; ctx.beginPath();
-      ctx.ellipse(x, y, r*(0.4+Math.random()*0.8), r*(0.3+Math.random()*0.6), Math.random()*2, 0, Math.PI*2); ctx.fill();
+      ctx.ellipse(x, y, r*(0.4+random()*0.8), r*(0.3+random()*0.6), random()*2, 0, Math.PI*2); ctx.fill();
     }
   }
 
@@ -1570,6 +1584,23 @@ function _drawPlanetSphere(canvas, type, scrollOffset) {
   // 星环
   if(_PLANET_HAS_RING[type]){let layer=_PLANET_RING_LAYER_CACHE[size];if(!layer){layer=document.createElement('canvas');layer.width=size;layer.height=size;_PLANET_RING_LAYER_CACHE[size]=layer;}const layerCtx=layer.getContext('2d');layerCtx.clearRect(0,0,size,size);layerCtx.drawImage(canvas,0,0);ctx.clearRect(0,0,size,size);_drawPlanetRing(ctx,cx,cy,r,type,'back');ctx.drawImage(layer,0,0);_drawPlanetRing(ctx,cx,cy,r,type,'front');}
 }
+
+// ---- 预制图集读取 ----
+async function _decodePlanetAtlas(source) {
+  const image = new Image();
+  image.decoding = "async";
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = reject;
+    image.src = source;
+  });
+  if (image.decode) await image.decode();
+  if (typeof createImageBitmap === "function") {
+    try { return await createImageBitmap(image); } catch (_) {}
+  }
+  return image;
+}
+
 let _smLocaleStrings={};
 let _smAppliedLocale="";
 function _smT(key,params){const template=_smLocaleStrings[key]||"";return template.replace(/\{([A-Za-z0-9_]+)\}/g,(match,name)=>params&&params[name]!==undefined?String(params[name]):match)}
@@ -1616,10 +1647,103 @@ const descriptions={
   enceladus:{title:"ui.star_map.body.enceladus.name",copy:"ui.star_map.body.enceladus.description",params:{levelsReduced:5},tags:["ui.star_map.body.saturn.name","ui.star_map.building_level.tag"]}
 };
 const buttons=[...document.querySelectorAll("#star-map-mock .sm-body,#sm-saturn-ring")];
-function select(id,notify=true){const d=descriptions[id];if(!d||!_smT(d.title))return;buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.id===id)));document.getElementById("sm-detail-title").textContent=_smT(d.title);document.getElementById("sm-detail-copy").textContent=_smT(d.copy,d.params);document.getElementById("sm-chips").innerHTML=d.tags.map(key=>'<span class="sm-chip">'+_smEscape(_smT(key))+"</span>").join("");if(notify)window.parent.postMessage({type:"sb-star-map-select-body",body:id},"*")}
+function select(id,notify=true) {
+  const d = descriptions[id];
+  if (!d) return;
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
+  const title = _smT(d.title);
+  if (title) {
+    document.getElementById("sm-detail-title").textContent = title;
+    document.getElementById("sm-detail-copy").textContent = _smT(d.copy, d.params);
+    document.getElementById("sm-chips").innerHTML = d.tags.map(key => '<span class="sm-chip">' + _smEscape(_smT(key)) + "</span>").join("");
+  }
+  if (notify) window.parent.postMessage({type:"sb-star-map-select-body",body:id},"*");
+}
 window._smSelectBody=select;
 buttons.forEach(b=>b.addEventListener("click",()=>select(b.dataset.id)));
-select("europa");;const canvases=[...document.querySelectorAll("#star-map-mock .sm-canvas")];const offsets=new WeakMap();canvases.forEach((c,i)=>offsets.set(c,i*.13));let last=performance.now(),_lastDraw=last;const FRAME_MIN=1000/60;let _smActive=true,_smRafA=0,_smRafB=0;function animate(now){_smRafA=0;if(_smActive)_smRafA=requestAnimationFrame(animate);if(!_smActive||_smView!=="phase1")return;if(document.hidden){last=now;_lastDraw=now;return;}if(now-last>500){last=now;_lastDraw=now;return;}if(now-_lastDraw<FRAME_MIN-0.5)return;_lastDraw=now;const elapsed=Math.min(5,(now-last)/(1000/60));last=now;_lastDraw=now;canvases.forEach(c=>{const type=c.dataset.planet;const speed=type==="titan"?.001:type==="saturn"?.0007:type==="jupiter"?.0008:.0012;const o=(offsets.get(c)+speed*elapsed)%1;offsets.set(c,o);_drawPlanetSphere(c,type,o)});document.querySelectorAll(".sm-body[data-rx]").forEach(b=>{const period=Number(b.dataset.period),phase=Number(b.dataset.phase),a=(now/period*Math.PI*2+phase),rx=Number(b.dataset.rx),ry=Number(b.dataset.ry),tilt=Number(b.dataset.tilt)*Math.PI/180,x=rx*Math.cos(a),y=ry*Math.sin(a),xr=x*Math.cos(tilt)-y*Math.sin(tilt),yr=x*Math.sin(tilt)+y*Math.cos(tilt);b.style.left="calc(50% + "+xr+"px)";b.style.top="calc(53% + "+yr+"px)";b.style.zIndex=Math.sin(a)<0?"1":"3"});document.querySelectorAll("#sm-europa .sm-local-marker").forEach((m)=>{const period=Number(m.dataset.period)||4200,phase=Number(m.dataset.phase)||0,a=now/period*Math.PI*2+phase,x=41*Math.cos(a),y=22*Math.sin(a),t=-18*Math.PI/180,xr=x*Math.cos(t)-y*Math.sin(t),yr=x*Math.sin(t)+y*Math.cos(t);m.style.left="calc(50% + "+xr+"px)";m.style.top="calc(45% + "+yr+"px)";m.style.zIndex=yr<0?"1":"4"})}
+const canvases = [...document.querySelectorAll("#star-map-mock .sm-canvas")];
+const offsets = new WeakMap();
+const atlases = new WeakMap();
+const drawnAtlasFrames = new WeakMap();
+let atlasLoadStarted = false;
+async function loadPlanetAtlases(sources) {
+  if (atlasLoadStarted || !sources) return;
+  atlasLoadStarted = true;
+  /* 分球解码，完成一个就开始用一个。失败的球继续走原来的渲染。 */
+  for (const canvas of canvases) {
+    const source = sources[canvas.dataset.planet + "-" + canvas.width];
+    if (!source) continue;
+    try {
+      const atlas = await _decodePlanetAtlas(source);
+      if (atlas.width === canvas.width * _PLANET_ATLAS_COLUMNS &&
+          atlas.height === canvas.height * _PLANET_ATLAS_FRAMES / _PLANET_ATLAS_COLUMNS) {
+        atlases.set(canvas, atlas);
+      } else if (atlas.close) {
+        atlas.close();
+      }
+    } catch (_) {}
+  }
+}
+
+function drawPlanetFrame(canvas, type, offset) {
+  const atlas = atlases.get(canvas);
+  if (!atlas) {
+    _drawPlanetSphere(canvas, type, offset);
+    return;
+  }
+  const frame = Math.round(offset * _PLANET_ATLAS_FRAMES) % _PLANET_ATLAS_FRAMES;
+  if (drawnAtlasFrames.get(canvas) === frame) return;
+  const w = canvas.width, h = canvas.height;
+  const x = frame % _PLANET_ATLAS_COLUMNS * w, y = Math.floor(frame / _PLANET_ATLAS_COLUMNS) * h;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(atlas, x, y, w, h, 0, 0, w, h);
+  drawnAtlasFrames.set(canvas, frame);
+}
+
+function drawPhase1Orbits(now) {
+  document.querySelectorAll(".sm-body[data-rx]").forEach(body => {
+    const {period, phase, rx, ry, tilt} = body.dataset;
+    const angle = now / Number(period) * Math.PI * 2 + Number(phase);
+    const rotation = Number(tilt) * Math.PI / 180;
+    const x = Number(rx) * Math.cos(angle), y = Number(ry) * Math.sin(angle);
+    const xr = x * Math.cos(rotation) - y * Math.sin(rotation), yr = x * Math.sin(rotation) + y * Math.cos(rotation);
+    body.style.left = "calc(50% + " + xr + "px)";
+    body.style.top = "calc(53% + " + yr + "px)";
+    body.style.zIndex = Math.sin(angle) < 0 ? "1" : "3";
+  });
+  document.querySelectorAll("#sm-europa .sm-local-marker").forEach(marker => {
+    const period = Number(marker.dataset.period) || 4200, phase = Number(marker.dataset.phase) || 0;
+    const angle = now / period * Math.PI * 2 + phase, rotation = -18 * Math.PI / 180;
+    const x = 41 * Math.cos(angle), y = 22 * Math.sin(angle);
+    const xr = x * Math.cos(rotation) - y * Math.sin(rotation), yr = x * Math.sin(rotation) + y * Math.cos(rotation);
+    marker.style.left = "calc(50% + " + xr + "px)";
+    marker.style.top = "calc(45% + " + yr + "px)";
+    marker.style.zIndex = yr < 0 ? "1" : "4";
+  });
+}
+
+let last = performance.now(), _lastDraw = last;
+const FRAME_MIN = 1000 / 60;
+let _smActive = window.parent === window, _smRafA=0, _smRafB=0;
+function animate(now) {
+  _smRafA=0;if(_smActive)_smRafA=requestAnimationFrame(animate);
+  if(!_smActive||_smView!=="phase1")return;
+  if (document.hidden || now - last > 500) {
+    last = _lastDraw = now;
+    return;
+  }
+  if (now - _lastDraw < FRAME_MIN - 0.5) return;
+  const elapsed = Math.min(5, (now - last) / FRAME_MIN);
+  last = _lastDraw = now;
+  for (const canvas of canvases) {
+    const type = canvas.dataset.planet;
+    const offset = (offsets.get(canvas) + (_PLANET_SPEEDS[type] || .0012) * elapsed) % 1;
+    offsets.set(canvas, offset);
+    drawPlanetFrame(canvas, type, offset);
+  }
+  drawPhase1Orbits(now);
+}
 /* 星图「实际接入」：接收父页面（render.js）每周期 postMessage 的真实航天器与星空探索数据，
  * 动态生成欧罗巴局部轨道上的 marker（按 dataset.period/phase 独立相位，避免多颗重叠）。 */
 let _sbLastKey="";
@@ -1803,8 +1927,7 @@ function _smApplyGameData(d){
   const eraTitle=_smView==="phase2"?_smT("ui.star_map.title.era_overview",{eraNumber:_smGame.era}):_smT("ui.star_map.system.saturn.name");if(eraTitle)document.getElementById("sm-era-title").textContent=eraTitle;
 }
 _smCanvas.addEventListener("click",e=>{const rect=_smCanvas.getBoundingClientRect(),x=(e.clientX-rect.left)*_smWidth/rect.width,y=(e.clientY-rect.top)*_smHeight/rect.height;for(let i=_smHits.length-1;i>=0;i--){const h=_smHits[i];if(Math.hypot(x-h.x,y-h.y)<=h.r){_smSelectSystem(h.id);return;}}});
-let _smLastDraw=0;function _smFrame(now){_smRafB=0;if(_smActive)_smRafB=requestAnimationFrame(_smFrame);if(!_smActive||document.hidden||_smView!=="phase2")return;if(now-_smLastDraw<FRAME_MIN-0.5)return;_smLastDraw=now;_smDrawOverview(now);}_smRafB=requestAnimationFrame(_smFrame);
-_smSetView("phase1",false);window.parent.postMessage({type:"sb-star-map-view",view:"phase1"},"*");
+let _smLastDraw=0;function _smFrame(now){_smRafB=0;if(_smActive)_smRafB=requestAnimationFrame(_smFrame);if(!_smActive||document.hidden||_smView!=="phase2")return;if(now-_smLastDraw<FRAME_MIN-0.5)return;_smLastDraw=now;_smDrawOverview(now);}
 function _smSetActive(on){
   on=!!on; if(on===_smActive)return;
   _smActive=on;
@@ -1822,15 +1945,31 @@ function _smSetActive(on){
   }
 }
 window.addEventListener("message",(e)=>{
+  if (e.source !== window.parent) return;
   const d=e.data; if(!d) return;
   if(d.type==="sb-star-map-active"){_smSetActive(d.active===true);return;}
+  if(d.type==="sb-star-map-atlases"){loadPlanetAtlases(d.sources);return;}
   if(d.type!=="sb-spacecraft") return;
   if(d.strings&&d.locale!==_smAppliedLocale)_smApplyLocale(d.strings,d.locale);
   if(Array.isArray(d.list)) applySpacecraft(d.list);
   if(d.star) applyStar(d.star);
   if(d.era!==undefined)_smApplyGameData(d);
 });
-_smRafA=requestAnimationFrame(animate)})();
+/* 首帧先落位并画球。无论图集、可见性通知何时到达，控件和天体都已准备好。 */
+canvases.forEach((canvas, index) => {
+  const offset = index * .13;
+  offsets.set(canvas, offset);
+  _drawPlanetSphere(canvas, canvas.dataset.planet, offset);
+});
+drawPhase1Orbits(last);
+_smSetView("phase1", false);
+window.parent.postMessage({type:"sb-star-map-view",view:"phase1"},"*");
+window.parent.postMessage({type:"sb-star-map-ready"},"*");
+if (_smActive) {
+  _smRafA = requestAnimationFrame(animate);
+  _smRafB = requestAnimationFrame(_smFrame);
+}
+})();
 </script></div>
 <script>
 (() => {

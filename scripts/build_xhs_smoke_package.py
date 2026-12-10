@@ -142,6 +142,7 @@ def patch_container_blockers(package: Path) -> dict[str, int]:
     if extra_html.exists():
         extra_html.unlink()
         result["removedExtraHtml"] = 1
+    (package / "src" / "ui" / "star-map-atlases.js").unlink(missing_ok=True)
 
     tab_path = package / "index.html"
     index_text = tab_path.read_text(encoding="utf-8")
@@ -185,6 +186,19 @@ def patch_container_blockers(package: Path) -> dict[str, int]:
     )
     if result["removedStarMapPostMessageBranch"] != 1:
         raise SystemExit("Could not safely remove the unsupported star-map iframe bridge")
+    render_text, removed_renderer = re.subn(
+        r"  function renderStarMapPane\(node\) \{[\s\S]*?\n  \}\n\n",
+        "",
+        render_text,
+        count=1,
+    )
+    if removed_renderer != 1:
+        raise SystemExit("Could not remove the unused star-map renderer")
+    render_text = render_text.replace(
+        "      if (sop && SB.ui.renderParts.scheduleStarMapWarmup) SB.ui.renderParts.scheduleStarMapWarmup(renderStarMapPane);\n",
+        "",
+        1,
+    )
     render_path.write_text(render_text, encoding="utf-8", newline="")
 
     # Keep stale TapTap implementation notes from looking like active forbidden markup

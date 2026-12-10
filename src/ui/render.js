@@ -1985,6 +1985,69 @@
   var techJumpTo = null, techJumpDone = false;
   function scheduleTechJumpTo(px) { techJumpTo = px; }
 
+  function renderStarMapPane(node) {
+    /* iframe 动画组件：内容只在门翻转时变化，其余 tick 跳过重写以免 iframe 重载。 */
+    var smHtml = cardHeadHTML('star-map') + PANES['star-map']();
+    if (smHtml !== lastStarMapHTML) { node.innerHTML = smHtml; lastStarMapHTML = smHtml; }
+    /* 已破壳：每周期向星图 iframe 推送最新航天器与星空探索数据（frame 收到后动态绘制）。
+     * 即使 innerHTML 未变也照推——iframe 是独立文档，父页面靠 postMessage 注入状态。 */
+    var _smS = SB.game && SB.game.run ? SB.game.run() : null;
+    if (SB.ui.renderParts.setStarMapActive) {
+      var _smIdle = !!(document.documentElement && document.documentElement.classList
+        && document.documentElement.classList.contains('ui-idle'));
+      SB.ui.renderParts.setStarMapActive(!!(SB.game && SB.game.getTab && SB.game.getTab() === 'star-map'
+        && !document.hidden && !_smIdle));
+    }
+    if (_smS && (_smS.shellOpened || _smS.breakSettled) && _smS.shell <= 0) {
+      var _ifr = node.querySelector('iframe');
+      if (_ifr && _ifr.contentWindow) {
+        var _smLvl = _smS.lvl || {};
+        var _smSpacecraft = (_smS.spacecraft || []).map(function (craft) {
+          if (!craft || !SB.i18n || !SB.i18n.t) return craft;
+          var match = typeof craft.name === 'string'
+            ? (craft.type === 'station' ? /^空间站 (\d+)$/.exec(craft.name)
+              : craft.type === 'satellite' ? /^卫星 (\d+)$/.exec(craft.name) : null) : null;
+          var legacyGeneratedName = !Object.prototype.hasOwnProperty.call(craft, 'generatedName') && !!match;
+          if (craft.generatedName !== true && !legacyGeneratedName) return craft;
+          if (!match) return craft;
+          var nameKey = craft.type === 'station' ? 'game.spacecraft.station_name' : 'game.spacecraft.satellite_name';
+          var copy = {}, key;
+          for (key in craft) copy[key] = craft[key];
+          copy.name = SB.i18n.t(nameKey, { number: Number(match[1]) }) || craft.name || '';
+          return copy;
+        });
+        var _smDysonPct = SB.economy && SB.economy.dysonPct ? SB.economy.dysonPct(_smS) : 0;
+        SB.ui.renderParts.sendStarMapState(_ifr, {
+          type: 'sb-spacecraft',
+          locale: SB.i18n && SB.i18n.getLocale ? SB.i18n.getLocale() : 'zh-CN',
+          strings: starMapLocaleStrings(),
+          list: _smSpacecraft,
+          bodies: SB.STAR_MAP_BODIES || [],
+          star: { value: (_smS.res && _smS.res.starExplore) || 0,
+            cap: SB.challenges && SB.challenges.starCap ? SB.challenges.starCap(_smS) : ((SB.CFG && SB.CFG.STAR_CAP) || 0) },
+          era: _smS.era || 1,
+          sunSails: _smS.sunSails || 0,
+          sunSailCap: SB.challenges && SB.challenges.dysonSailCap ? SB.challenges.dysonSailCap(_smS) : ((SB.CFG && SB.CFG.DYSON_SAIL_CAP) || 10000),
+          dysonNodes: _smS.dysonNodes || 0,
+          dysonNodeCap: SB.challenges && SB.challenges.dysonNodeCap ? SB.challenges.dysonNodeCap(_smS) : ((SB.CFG && SB.CFG.DYSON_NODE_CAP) || 1000),
+          dysonPct: _smDysonPct,
+          adiabatic: !!(_smS.techs && _smS.techs.adiabatic),
+          solarRingLevel: _smLvl.solar_ring || 0,
+          launchMode: _smS.launchMode === 'node' ? 'node' : 'sail',
+          launchCycle: SB.economy && SB.economy.launchCycleOf
+            ? SB.economy.launchCycleOf(_smS)
+            : (SB.CFG && SB.CFG.LAUNCH_CYCLE) || 10,
+          launchpads: {
+            europa: _smLvl.europa_launch || 0,
+            terra: _smLvl.terra_launch || 0,
+            enceladus: _smLvl.enceladus_launch || 0
+          }
+        });
+      }
+      if (SB.ui.renderParts.refreshStarMapBuildings) SB.ui.renderParts.refreshStarMapBuildings(_smS);
+    }
+  }
+
   function renderPanes() {
     /* 触点闸门（2026-11-16）：指针按下到抬起之间，**任何路径**都不重建 pane。
      * 旧版只在 game.js 的 PANE_REFRESH 分支读这个标志，而 dirty 有 30+ 处置位、走
@@ -2060,66 +2123,7 @@
        * pane-village-body 也会返回真值，导致所有页的正文被写进幽灵桩、真面板恒空、
        * e2e 整片红（真实浏览器里这些 -body 不存在，反而正常）。 */
       if (k === 'star-map') {
-        /* iframe 动画组件：内容只在门翻转时变化，其余 tick 跳过重写以免 iframe 重载。 */
-        var smHtml = cardHeadHTML(k) + PANES[k]();
-        if (smHtml !== lastStarMapHTML) { node.innerHTML = smHtml; lastStarMapHTML = smHtml; }
-        /* 已破壳：每周期向星图 iframe 推送最新航天器与星空探索数据（frame 收到后动态绘制）。
-         * 即使 innerHTML 未变也照推——iframe 是独立文档，父页面靠 postMessage 注入状态。 */
-        var _smS = SB.game && SB.game.run ? SB.game.run() : null;
-        if (SB.ui.renderParts.setStarMapActive) {
-          var _smIdle = !!(document.documentElement && document.documentElement.classList
-            && document.documentElement.classList.contains('ui-idle'));
-          SB.ui.renderParts.setStarMapActive(!!(SB.game && SB.game.getTab && SB.game.getTab() === 'star-map'
-            && !document.hidden && !_smIdle));
-        }
-        if (_smS && (_smS.shellOpened || _smS.breakSettled) && _smS.shell <= 0) {
-          var _ifr = node.querySelector('iframe');
-          if (_ifr && _ifr.contentWindow) {
-            var _smLvl = _smS.lvl || {};
-            var _smSpacecraft = (_smS.spacecraft || []).map(function (craft) {
-              if (!craft || !SB.i18n || !SB.i18n.t) return craft;
-              var match = typeof craft.name === 'string'
-                ? (craft.type === 'station' ? /^空间站 (\d+)$/.exec(craft.name)
-                  : craft.type === 'satellite' ? /^卫星 (\d+)$/.exec(craft.name) : null) : null;
-              var legacyGeneratedName = !Object.prototype.hasOwnProperty.call(craft, 'generatedName') && !!match;
-              if (craft.generatedName !== true && !legacyGeneratedName) return craft;
-              if (!match) return craft;
-              var nameKey = craft.type === 'station' ? 'game.spacecraft.station_name' : 'game.spacecraft.satellite_name';
-              var copy = {}, key;
-              for (key in craft) copy[key] = craft[key];
-              copy.name = SB.i18n.t(nameKey, { number: Number(match[1]) }) || craft.name || '';
-              return copy;
-            });
-            var _smDysonPct = SB.economy && SB.economy.dysonPct ? SB.economy.dysonPct(_smS) : 0;
-            _ifr.contentWindow.postMessage({
-              type: 'sb-spacecraft',
-              locale: SB.i18n && SB.i18n.getLocale ? SB.i18n.getLocale() : 'zh-CN',
-              strings: starMapLocaleStrings(),
-              list: _smSpacecraft,
-              bodies: SB.STAR_MAP_BODIES || [],
-              star: { value: (_smS.res && _smS.res.starExplore) || 0,
-                cap: SB.challenges && SB.challenges.starCap ? SB.challenges.starCap(_smS) : ((SB.CFG && SB.CFG.STAR_CAP) || 0) },
-              era: _smS.era || 1,
-              sunSails: _smS.sunSails || 0,
-              sunSailCap: SB.challenges && SB.challenges.dysonSailCap ? SB.challenges.dysonSailCap(_smS) : ((SB.CFG && SB.CFG.DYSON_SAIL_CAP) || 10000),
-              dysonNodes: _smS.dysonNodes || 0,
-              dysonNodeCap: SB.challenges && SB.challenges.dysonNodeCap ? SB.challenges.dysonNodeCap(_smS) : ((SB.CFG && SB.CFG.DYSON_NODE_CAP) || 1000),
-              dysonPct: _smDysonPct,
-              adiabatic: !!(_smS.techs && _smS.techs.adiabatic),
-              solarRingLevel: _smLvl.solar_ring || 0,
-              launchMode: _smS.launchMode === 'node' ? 'node' : 'sail',
-              launchCycle: SB.economy && SB.economy.launchCycleOf
-                ? SB.economy.launchCycleOf(_smS)
-                : (SB.CFG && SB.CFG.LAUNCH_CYCLE) || 10,
-              launchpads: {
-                europa: _smLvl.europa_launch || 0,
-                terra: _smLvl.terra_launch || 0,
-                enceladus: _smLvl.enceladus_launch || 0
-              }
-            }, '*');
-          }
-          if (SB.ui.renderParts.refreshStarMapBuildings) SB.ui.renderParts.refreshStarMapBuildings(_smS);
-        }
+        renderStarMapPane(node);
       } else if (k === 'folk' && SB.ui.input && SB.ui.input.isFolkControlPointerActive &&
                  SB.ui.input.isFolkControlPointerActive()) {
         /* 手机 tap 的 pointerdown 与合成 click 之间保留原按钮节点；定时 renderAll 若在这段窗口
@@ -3622,6 +3626,7 @@
     if (sm) {
       var ss = res(), sop = !!(ss && (ss.shellOpened || ss.breakSettled) && ss.shell <= 0);
       sm.classList.toggle('locked', !sop);
+      if (sop && SB.ui.renderParts.scheduleStarMapWarmup) SB.ui.renderParts.scheduleStarMapWarmup(renderStarMapPane);
       sm.title = sop ? '' : tr('ui.render.sync_tab_locks.break_through_the_shell_to_unlock_the');
     }
   }

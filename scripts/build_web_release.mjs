@@ -19,6 +19,7 @@ const OUT_DIR = isTapTap ? path.resolve(args[2]) : path.join(REPO, 'dist', 'web'
 const INDEX_PATH = path.join(ROOT, 'index.html');
 const CSS_PATH = path.join(ROOT, 'css', 'main.css');
 const STAR_MAP_PATH = path.join(ROOT, 'src', 'ui', 'star-map-frame.html');
+const STAR_MAP_ATLAS_PATH = path.join(ROOT, 'src', 'ui', 'star-map-atlases.js');
 const ASSETS_PATH = path.join(ROOT, 'assets');
 const ASSET_EXCLUDES = [
   rel => rel === 'assets/store' || rel.startsWith('assets/store/'),
@@ -28,7 +29,7 @@ const ASSET_EXCLUDES = [
 ];
 
 function assertSource() {
-  for (const required of [INDEX_PATH, CSS_PATH, STAR_MAP_PATH, ASSETS_PATH, path.join(ROOT, 'src', 'config.js')]) {
+  for (const required of [INDEX_PATH, CSS_PATH, STAR_MAP_PATH, STAR_MAP_ATLAS_PATH, ASSETS_PATH, path.join(ROOT, 'src', 'config.js')]) {
     if (!fs.existsSync(required)) throw new Error('Missing release input: ' + required);
   }
   if (!fs.statSync(INDEX_PATH).isFile() || !fs.statSync(CSS_PATH).isFile()) {
@@ -153,6 +154,7 @@ async function build(buildRoot) {
   }
 
   fs.copyFileSync(STAR_MAP_PATH, path.join(buildRoot, 'src', 'ui', 'star-map-frame.html'));
+  fs.copyFileSync(STAR_MAP_ATLAS_PATH, path.join(buildRoot, 'src', 'ui', 'star-map-atlases.js'));
   const assetStats = copyAssets(ASSETS_PATH, path.join(buildRoot, 'assets'));
 
   let outputHtml = replaceLocaleLoader(indexHtml, buildRoot);

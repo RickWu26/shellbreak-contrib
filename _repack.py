@@ -705,6 +705,7 @@ with tempfile.TemporaryDirectory(prefix='shellbreak-taptap-release-', dir=_out_p
     _required_non_assets = {
         'index.html', 'app.min.js', 'css/app.min.css',
         'locales/zh-CN.min.js', 'locales/i18n.min.js', 'src/ui/star-map-frame.html',
+        'src/ui/star-map-atlases.js',
     }
     _actual_non_assets = {name for name in _files if not name.startswith('assets/')}
     assert _actual_non_assets == _required_non_assets, \
