@@ -15,9 +15,9 @@ export function run({ SB, check }) {
   function replay(allowSkip, settle, random = mulberry32(20261210)) {
     let steps = 0;
     let rolls = 0;
-    SB.economy.happyStep = (s, dt) => {
+    SB.economy.happyStep = (s, dt, inputs) => {
       steps++;
-      const idle = happyStep(s, dt);
+      const idle = happyStep(s, dt, inputs);
       // 参考路径执行同一条公式。忽略返回值会让调度器继续重放余下微步。
       return allowSkip && idle;
     };

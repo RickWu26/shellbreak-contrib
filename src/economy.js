@@ -3108,14 +3108,9 @@
     return SB.economyTickParts.tick(s, dt, emit, opts);
   }
 
-  /* ⚠️ 幸福度恒温器（从 economy-tick.js 的 step 4c 抽出单一真源）：推进 s.happy 一个 dt。
-   *   —— 离线半解耦路径里食物/人口积分器需要在 0.1s 栅格上重采样 happy（foodRate 读
-   *      s._happySnap，逐 0.1s 重新冻），才能与「逐 0.1s tick」参考路径逐位一致；若只在
-   *      2s 整块推进一次 happy，foodRate 会整段吃「开场 happy」而偏高（实测 +13.6 kelp/2s）。
-   *   —— 这里只推进 happy 与奢侈品存量，「不」动 _happySnap（_happySnap 由调用方在每次
-   *      重采样前自行置为当前 s.happy，与 tick 开头 line 43 同纪律）。
-   *   —— 返回幸福度仍锁定且奢侈品产消均为零，供离线积分器识别静止区间。 */
-  function happyStep(s, dt) {
+  /* 同一个离线区间可复用奢侈品供给、幸福加成和居民减耗乘区。
+   * 人口变化会调整职业，污染死亡也会调整减耗乘区，由离线调度器在事件后重新取值。 */
+  function happyStepInputs(s) {
     var _gb = (SB.civic ? SB.civic.govHappyBonus(s) : 0)
       + (SB.wonder ? SB.wonder.happyBonus(s) : 0)
       + (SB.civic ? SB.civic.cardHappyOffset(s) : 0)
@@ -3148,26 +3143,27 @@
       * (SB.civic ? SB.civic.cardJobOutMul(s) : 1);   // ERA7 延长工时卡：商人产出 +30%（与面板 happySupply 同式，面板===结算）
     /* 水体污染通关奖励（2026-11-02）：商人奢侈品产出 ×1.5。与 happySupply / rates 商人明细三处同源。 */
     _S *= luxuryOutMul(s);
+    return {
+      bonus: _gb,
+      supply: _S,
+      demandMul: SOCIAL.luxDemandMul(s),
+      govConsumeMul: SB.civic ? SB.civic.govHappyConsumeMul(s) : 1,
+      wonderConsumeMul: SB.wonder ? SB.wonder.happyConsumeMul(s) : 1,
+      // 《节能减耗》和污染死亡惩罚同样进入 economy-social 与 economy-rates 的读数。
+      cardConsumeMul: (SB.civic && SB.civic.cardHappyConsumeMul) ? SB.civic.cardHappyConsumeMul(s) : 1,
+      pollutionConsumeMul: pollutionHappyBurnMul(s)
+    };
+  }
+
+  /* 在线和离线共用恒温器。每次结算都读取当前幸福度并按原乘法顺序扣费，
+   * 调用方负责冻结本微步的 _happySnap。返回幸福度锁定且奢侈品产消均为零。 */
+  function happyStep(s, dt, inputs) {
+    inputs = inputs || happyStepInputs(s);
+    var _gb = inputs.bonus;
+    var _S = inputs.supply;
     var _Hmech = (s.happy || 0) - _gb;
-    /* ⚠️⚠️ 2026-10-28 修「三处同源被漏两路」：《节能减耗》card_saving 的 happyConsumeMul ×1.5
-     *   原先**只**乘在 SOCIAL.happyBurn（面板读数链）里，tick 的 _D 与 rates 的 D 都没乘
-     *   ⇒ 装卡后面板显示消耗 ×1.5、真实扣费纹丝不动（方向对玩家有利，所以没人报、
-     *   e2e 也没抓到）。offline-scheduler.js:159 直接复用本函数推进离线结算，
-     *   所以修这一行同时覆盖 tick 与离线两条时间轴。
-     *   【e2e 为什么漏抓】era10-civics 那条断言只比 `happyBurn(B)/happyBurn(A) == 1.5`，
-     *   **只测了面板那一路**，tick / rates 从没进过判据 —— 与 2026-10-06 漏乘 luxSaveAll
-     *   那次同形（当时是「夹具恰好没建潮道」）。教训升级：口径对齐的断言不是「比一次比值」，
-     *   而是「三条读取路径逐条与面板对齐」，否则永远测不出漏的那条。 */
-    var _D = (s.pop || 0) * SOCIAL.happyCost(_Hmech) * SOCIAL.luxDemandMul(s)
-      * (SB.civic ? SB.civic.govHappyConsumeMul(s) : 1)
-      * (SB.wonder ? SB.wonder.happyConsumeMul(s) : 1)
-      /* ERA10 市政《节能减耗》：居民侧幸福度消耗 ×1.5（与政体/奇观同一条乘区链，相乘不抵消）。 */
-      * ((SB.civic && SB.civic.cardHappyConsumeMul) ? SB.civic.cardHappyConsumeMul(s) : 1)
-      /* 水体污染（2026-11-02 · C 定案）：污染死亡 → 幸福消耗 ×(1 + 0.3%×限额内 + 3%×限额外)。
-       * ⚠️⚠️ 三处同乘（与《节能减耗》那次事故同一形态）：本行（在线 tick 实扣）、
-       *   economy-social.happyBurn（面板）、economy-rates 的 D（速率行）。
-       *   只改 happyBurn ⇒ 面板涨了、实扣纹丝不动，且离线（复用本函数）也漏 ⇒ 三头对不上。 */
-      * pollutionHappyBurnMul(s);
+    var _D = (s.pop || 0) * SOCIAL.happyCost(_Hmech) * inputs.demandMul
+      * inputs.govConsumeMul * inputs.wonderConsumeMul * inputs.cardConsumeMul * inputs.pollutionConsumeMul;
     addRes(s, 'luxury', _S * dt);
     var luxuryUse = Math.min(_S, _D);
     s.res.luxury -= luxuryUse * dt;
@@ -3219,7 +3215,8 @@
     cultureRate: cultureRate, faithRate: faithRate, foodRate: foodRate, foodUse: foodUse,
     fuelRate: fuelRate, furnaceBoostMul: furnaceBoostMul, gatherMul: gatherMul,
     smeltingOutMul: smeltingOutMul, folkOutputMul: folkOutputMul,
-    globalMul: globalMul, ironFlow: ironFlow, isCold: isCold, isFull: isFull,
+    globalMul: globalMul, happyMul: SOCIAL.happyMul, happyStepInputs: happyStepInputs,
+    ironFlow: ironFlow, isCold: isCold, isFull: isFull,
     libraryLevel: libraryLevel, luxuryPactMul: luxuryPactMul, merchantGeneMul: merchantGeneMul,
     minerPactMul: minerPactMul, quarryPactMul: quarryPactMul, furnaceEffMul: furnaceEffMul,
     hydroshopEffMul: hydroshopEffMul, hydroshopBoostMul: hydroshopBoostMul,

@@ -156,6 +156,33 @@
     return k > 0 ? k * P.globalMulX(s) : 0;   // 与 tick 第 4b 段 cv.kelp * _gmx 同式
   }
 
+  /* 外层区间结算完其它资源后，微步只推进食物、奢侈品、幸福度、保温和人口。
+   * 人口事件可能回退职业，污染死者数量还会改变奢侈品消耗。用事件计数识别同一步生育又减员的情况。 */
+  function refreshFoodInputs(s, inputs) {
+    if (!inputs || (inputs.pop === s.pop && inputs.famineDeaths === s.famineDeaths &&
+        inputs.frostDeaths === s.frostDeaths && inputs.pollutionDeaths === s.pollutionDeaths)) return;
+    inputs.pop = s.pop;
+    inputs.famineDeaths = s.famineDeaths;
+    inputs.frostDeaths = s.frostDeaths;
+    inputs.pollutionDeaths = s.pollutionDeaths;
+    inputs.consume = P.foodUse(s);
+    inputs.happy = P.happyStepInputs(s);
+    inputs.kelpRate = null;
+  }
+
+  function foodRateForStep(s, cold, relief, inputs) {
+    if (!inputs || s.eventAllUntil) return P.foodRate(s, cold, relief);
+    // 幸福度乘区按档位生效。产出只在档位、冰封或暖石顶回值变化时重算。
+    var happyMul = P.happyMul(s);
+    if (inputs.kelpRate === null || inputs.happyMul !== happyMul || inputs.cold !== cold || inputs.relief !== relief) {
+      inputs.happyMul = happyMul;
+      inputs.cold = cold;
+      inputs.relief = relief;
+      inputs.kelpRate = P.foodRate(s, cold, relief);
+    }
+    return inputs.kelpRate;
+  }
+
   /* 单个微步（mdt ≤ STEP=0.1s）推进食物/人口 + 奢侈品 + 幸福度。
    * 顺序与参考 tick 逐位一致：
    *   ① 冻本微步开场 happy（s._happySnap，对应 tick 开头）；
@@ -164,16 +191,16 @@
    *   ④ 冻伤掷骰一次（与 tick 第 7 步同，锚定 0.1s 栅格）。
    * 在 0.1s 栅格上重采样 happy，才能与「逐 0.1s tick」参考路径逐位一致——
    * 否则在 2s 整块吃「开场 happy」会让 foodRate 系统性偏高（实测 +13.6 kelp/2s）。 */
-  function foodAdvanceMicro(s, mdt, at, emit) {
+  function foodAdvanceMicro(s, mdt, at, emit, inputs) {
     var CFG = SB.CFG;
     s._happySnap = s.happy;                       // ① 冻开场 happy（与 tick line 43 同）
-    var happyIdle = SB.economy.happyStep && SB.economy.happyStep(s, mdt); // ② 与 tick 第 4c 步同
+    var happyIdle = SB.economy.happyStep && SB.economy.happyStep(s, mdt, inputs && inputs.happy);
     var cold = P.isCold(s) ? P.coldSeasonMul(s) : 1;
     if (cold < 1) s.coldTicks = (s.coldTicks || 0) + mdt;
     var warm = P.warmRelief(s, mdt);              // ③ 暖石顶回（含扣石副作用，与 tick 同）
     s.warmBurning = warm > 0;
-    var produce = P.foodRate(s, cold, warm);      // 建筑+职业，已含 globalMul（用开场 happy）
-    var consume = P.foodUse(s);                   // s.pop × FOOD_PER × 减免（与 happy 无关）
+    var produce = foodRateForStep(s, cold, warm, inputs);  // 建筑+职业，已含 globalMul（用开场 happy）
+    var consume = inputs ? inputs.consume : P.foodUse(s); // s.pop × FOOD_PER × 减免（与 happy 无关）
     P.addRes(s, 'kelp', produce * mdt);           // 与 tick: addRes(s,'kelp', foodRate*dt) 同
     s.res.kelp -= consume * mdt;                  // 与 tick: s.res.kelp -= foodUse*dt 同
     if (s.res.kelp < 0) {
@@ -188,7 +215,7 @@
       s.famine = 0;
     }
     // ---- 生育（与 tick 第 6 步同）----
-    if (!SB.economy.isFull(s) && s.res.kelp > CFG.GROW_KEEP) {
+    if (s.res.kelp > CFG.GROW_KEEP && !SB.economy.isFull(s)) {
       s._grow = (s._grow || 0) + mdt;
       var growNeed = SB.economy.growthDuration(s);
       if (s._grow >= growNeed) { s._grow = 0; s.pop++; if (emit) emit(tr('ui.log.population.birth', null, '生育：一名族民降生。'), at + mdt); }
@@ -280,10 +307,10 @@
    * 暖期宏步推进必须切在穿零点之前——否则一整块宏步会把 kelp 推成负、饥荒起点被吞。
    * 暖期（cold>=1）暖石顶回恒为 0，故 produce 用 foodRate(s,1,0) 直接算，不调 warmRelief
    * （warmRelief 带扣石副作用，边界探测里调它会污染暖石存量）。 */
-  function kelpZeroLeft(s) {
+  function kelpZeroLeft(s, inputs) {
     if (s.res.kelp <= 0) return 0;
-    var produce = P.foodRate(s, 1, 0);
-    var consume = P.foodUse(s);
+    var produce = foodRateForStep(s, 1, 0, inputs);
+    var consume = inputs ? inputs.consume : P.foodUse(s);
     var net = consume - produce;
     if (net <= 1e-12) return Infinity;                     // 净产出非负：kelp 不会穿零
     return s.res.kelp / net;
@@ -294,16 +321,16 @@
    *       季节切换（frozen 翻转）。
    * 冻伤（概率性）与污染死亡（挑战周目概率性）不在这里——它们只在 cold<1 / challenge 时
    * 发生，而暖期快速通道已用 cold>=1 + !challenge 两道闸排除，故暖期宏步内根本不掷骰。 */
-  function foodEventLeft(s) {
+  function foodEventLeft(s, inputs) {
     var CFG = SB.CFG;
     var b = foodNextBoundary(s);          // 饿死（kelp<=0 时）/ 生育阈值
-    var kz = kelpZeroLeft(s);            // kelp 穿零（饥荒起点）
+    var kz = kelpZeroLeft(s, inputs);    // kelp 穿零（饥荒起点）
     if (kz < b) b = kz;
     /* kelp 跌穿 GROW_KEEP：生育门控 `kelp > GROW_KEEP` 会翻转（>则累计 _grow，≤则清零）。
      * 宏步用「步首 kelp」判门控，若步内跌穿会因近似而错判 ⇒ 在跌穿点前切回 0.1s 细步。 */
     if (!SB.economy.isFull(s) && s.res.kelp > CFG.GROW_KEEP) {
-      var produce = P.foodRate(s, 1, 0);
-      var consume = P.foodUse(s);
+      var produce = foodRateForStep(s, 1, 0, inputs);
+      var consume = inputs ? inputs.consume : P.foodUse(s);
       var net = consume - produce;
       if (net > 1e-12) {
         var dk = (s.res.kelp - CFG.GROW_KEEP) / net;
@@ -323,19 +350,19 @@
    *   happyStep(dt)（dt 感知，与逐 0.1s 调用逐位等价）+ 单次 foodRate 推进 kelp + 生育阈值累计。
    * 仍走与 foodAdvanceMicro 完全相同的子函数（happyStep / foodRate / foodUse），
    * 只是把 0.1s 微步合并成至多 WARM_STEP 秒的一段，调用次数减少 WARM_STEP/0.1。 */
-  function foodAdvanceWarm(s, mdt, at, emit) {
+  function foodAdvanceWarm(s, mdt, at, emit, inputs) {
     var CFG = SB.CFG;
     s._happySnap = s.happy;                                  // 与 foodAdvanceMicro 同语义
     /* 暖期快速通道：用「步中 happy」估算 foodRate，抵消 happy 在宏步内漂移造成的系统性偏差。
      * happyStep 对 dt 线性：先走半步（s.happy 现为步中），按步中 happy 算产出，再走半步到步末，
      * 与单次 happyStep(mdt) 等价（总漂移相同），但 foodRate 取的是时间中点的 happy ≈ 时间均值，
      * 大幅压低「用步末 happy 高估产出」带来的 kelp 累积偏差（从而不级联改写下个周期的离散事件）。 */
-    if (SB.economy.happyStep) SB.economy.happyStep(s, mdt * 0.5);
+    if (SB.economy.happyStep) SB.economy.happyStep(s, mdt * 0.5, inputs && inputs.happy);
     var warm = 0;                                            // 暖期 cold>=1 ⇒ warmBurningNow=false，恒为 0（不调 warmRelief 避免扣石副作用）
     s.warmBurning = false;
-    var produce = P.foodRate(s, 1, warm);                    // 暖期 cold=1，用步中 happy
-    if (SB.economy.happyStep) SB.economy.happyStep(s, mdt * 0.5);  // 推进到步末
-    var consume = P.foodUse(s);                              // 只依赖 pop（宏步内恒定），与 happy 无关
+    var produce = foodRateForStep(s, 1, warm, inputs);        // 暖期 cold=1，用步中 happy
+    if (SB.economy.happyStep) SB.economy.happyStep(s, mdt * 0.5, inputs && inputs.happy); // 推进到步末
+    var consume = inputs ? inputs.consume : P.foodUse(s);   // 只依赖 pop（宏步内恒定），与 happy 无关
     P.addRes(s, 'kelp', produce * mdt);
     s.res.kelp -= consume * mdt;
     if (s.res.kelp < 0) s.res.kelp = 0;                     // 兜底；foodEventLeft 已切在穿零前
@@ -382,7 +409,10 @@
     var at = (typeof opts.t0 === 'number') ? opts.t0 : s.t;
     var remaining = dt, guard = 0;
     var WARM_STEP = (SB.CFG && SB.CFG.OFFLINE_FOOD_WARM_STEP) || 1.0;
+    // 复用只限本次调用。带事件回调时逐步读取，单人空仓先走既有的一步确认路径。
+    var inputs = !emit && dt > STEP + 1e-9 && (s.challenge || !foodIdleCandidate(s)) ? {} : null;
     while (remaining > 1e-9 && guard++ < 1000000) {
+      refreshFoodInputs(s, inputs);
       // 暖期快速通道：cold>=1（无冻伤）+ 非挑战（无污染概率死亡）+ kelp>0（非饥荒，famine 恒 0）。
       // 三条保证宏步内无概率/离散死亡事件，可安全用单次 foodRate 推进整段；
       // 唯一离散事件（kelp 穿零 / 生育阈值 / 季节切换）由 foodEventLeft 切在 0.1s 栅格前。
@@ -395,7 +425,7 @@
        * 否则（evLeft 小，说明 kelp 正逼近 0 / GROW_KEEP / 季节边界，处于 contested 区）
        * 直接走细步，牺牲速度换精确，避免连续量近似级联改写下个周期的离散事件。 */
       if (cold >= 1 && !challenge && s.res.kelp > 1e-9) {
-        var evLeft = foodEventLeft(s);
+        var evLeft = foodEventLeft(s, inputs);
         /* 宏步资格只看「是否还在事件边界附近（evLeft>STEP 即可）」，绝不能被 WARM_STEP 卡。
          * 原写法 `evLeft > WARM_STEP` 会导致：当 evLeft 落在 (旧档,新档] 区间时，小步长走宏步、
          * 大步长反被逼回细步 → 步子越大「被迫细步」的带宽越宽 → 细步迭代越多 → foodRate
@@ -405,7 +435,7 @@
         if (evLeft > STEP + 1e-9) {
           var adv = Math.min(remaining, evLeft, WARM_STEP);
           if (adv > STEP + 1e-9) {
-            foodAdvanceWarm(s, adv, at, emit);
+            foodAdvanceWarm(s, adv, at, emit, inputs);
             at += adv; remaining -= adv;
             continue;
           }
@@ -420,7 +450,7 @@
       var mdt = Math.min(toGrid, remaining);
       // 本区间内 s.t 固定。挑战、冻伤、保温和墙钟增益须由原路径处理。
       var empty = !challenge && remaining > mdt + 1e-9 && foodIdleCandidate(s);
-      var noFlow = foodAdvanceMicro(s, mdt, at, emit);
+      var noFlow = foodAdvanceMicro(s, mdt, at, emit, inputs);
       if (empty && noFlow) return dt;
       at += mdt;
       remaining -= mdt;
